@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#102322">
+<meta name="description" content="Fly through London in 1665 and Lisbon in 1709 as a scarlet macaw. Steal voices, outwit the house cats and uncover a different conspiracy each time.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The King’s Parrot">
+<meta property="og:description" content="Two cities, two days and one very talkative witness. A historical flight mystery you can play in your browser.">
+<link rel="icon" type="image/svg+xml" href="./art/parrot.svg">
+<title>The King’s Parrot</title>
+<script id="offline">if(location.protocol==='file:')location.replace('./release/The King’s Parrot.html')</script>
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+<div id="poster"></div>
+<canvas id="world" aria-label="Parrot flight"></canvas>
+<div id="shade"></div>
+<main id="page"><noscript>This game needs JavaScript and WebGL 2.</noscript></main>
+<div id="toast" role="status"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
