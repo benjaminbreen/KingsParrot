@@ -44,6 +44,22 @@ const code = (
           tick(last+40,token)
         }
       },
+      catchPage(){
+        const g=e.hunt
+        g.step(.04,0,-1)
+        for(let n=0;n<50&&!g.done;n++){
+          g.bell()
+          const dist=m=>Math.hypot(m.x-g.x,m.y-g.y)
+          const m=g.moths.filter(m=>!m.ink&&!m.found).sort((a,b)=>dist(a)-dist(b))[0]
+          if(g.frozen<.82+dist(m)/7.3){
+            g.step(g.cooldown+.04)
+            continue
+          }
+          for(const [dx,dy] of [[1,1],[-1,1],[-1,-1],[1,-1],[1,1]])g.aim(m.x+.56*dx,m.y+.56*dy)
+          while(g.path.length&&!g.done)g.step(.04)
+        }
+        tick(last+40,token)
+      },
       async run(c){await start(c,true);if(!e)throw Error('No world');sound.mute(true)},
     }`,
           }))
@@ -56,8 +72,8 @@ const code = (
           b.onLoad({ filter: /flight\.js$/ }, ({ path }) => ({
             contents: readFileSync(path, 'utf8')
               .replace(
-                /renderer\.render\(scene,\s*camera\)/,
-                'if(window.drawNext){renderer.render(scene,camera);window.drawNext=false}',
+                /view\.render\(scene,\s*camera\)/,
+                'if(window.drawNext){view.render(scene,camera);window.drawNext=false}',
               )
               .replace('weather.reflect(camera)', 'window.drawNext&&weather.reflect(camera)')
               .replace(/antialias:\s*true/, 'antialias:true,preserveDrawingBuffer:true'),
@@ -106,10 +122,12 @@ try {
       if (
         !pictures ||
         (review &&
+          !name.startsWith('moth') &&
           !(city === 'lisbon'
             ? ['papers', 'map', 'tabletop-5', 'register'].includes(name)
             : ['map', 'bridge'].includes(name))) ||
         (city === 'london' &&
+          !name.startsWith('moth') &&
           !['bridge', 'map', 'river', 'story', 'flight', 'table', 'cage', 'race'].includes(name))
       )
         return
@@ -127,6 +145,25 @@ try {
     await page.evaluate((c) => testFlight.run(c), city)
     await frames(2)
     await shot('flight')
+    const departure = (await status()).pos
+    await key('KeyN')
+    for (let level = 0; level < 3; level++) {
+      assert.equal((await status()).mode, 'cabinet')
+      await frames(1)
+      await act('hatch')
+      await frames(2)
+      await shot('moths-' + level)
+      await key('Escape')
+      assert.equal((await status()).mode, 'still')
+      await act('rekindle')
+      await page.evaluate(() => testFlight.catchPage())
+      assert.equal((await status()).mode, 'folded')
+      assert.ok((await status()).s.moths[level] > 0)
+      if (level < 2) await act('platelet-' + (level + 1))
+    }
+    await act('wake')
+    assert.deepEqual((await status()).pos, departure)
+    assert.equal((await status()).mode, 'fly')
     await key('KeyM')
     await shot('map')
     await key('KeyM')

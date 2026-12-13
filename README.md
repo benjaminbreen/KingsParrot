@@ -19,6 +19,17 @@ Listen at three windows. Borrow the voices you hear, trick the keepers, then ste
 
 The in-game field book links to diaries, letters and maps. The conspiracies and dialogue are fictional. **New plot** keeps the historical cast and changes the scheme, courier, clues and escape route. Each city has its own save in your browser.
 
+## Paper moths
+
+Someone has left a letter too close to the candle. The pages have sprouted wings.
+
+Press **N** in free flight to follow the fragments into the night. Draw a loop around the bright moths with your tail. A black moth spoils the catch, unless you ring the bell first. Each city has a different letter to put back together. [Read the rules](docs/guide.md#paper-moths).
+
+<p>
+  <img src="docs/letter.jpg" width="49%" alt="The orange seller’s moth on a gilded dial">
+  <img src="docs/moonlight.jpg" width="49%" alt="Paper moths over moonlit London Bridge">
+</p>
+
 ## First flight
 
 Choose a city and press **Q** to follow the wind to your first window. Press **E** to perch. On a touch screen, use the stick and tap the gold label.
@@ -31,6 +42,8 @@ Choose a city and press **Q** to follow the wind to your first window. Press **E
 | M / V | Choose a perch on the map / explore the city from above |
 | J / K | Read the field book / review your case |
 | R | Race the blue finch along the river |
+| N | Catch paper moths |
+| L | Switch between story lighting, daylight, sunset and moonlight |
 | Esc | Pause, change graphics settings or start a new plot |
 
 ## Play offline

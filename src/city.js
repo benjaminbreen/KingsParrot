@@ -402,7 +402,7 @@ export function makeCity(scene, city, sites, maps) {
       }
     } else if (id === 2) {
       // The rebuilt brick tower of All Hallows, at the west end.
-      box(x, y + 14, z + 8, 6.81, 12.4, 0xc26c46, 7)
+      box(x, y + 14, z + 8, 6.81, 12.4, 6.81, 0xc26c46, 7)
       for (const k of [18, 22, 26]) box(x, y + k, z + 8, 7.38, 0.36, 7.33, trim)
       for (const sign of [-1, 1])
         for (const j of [-1, 0, 1]) {

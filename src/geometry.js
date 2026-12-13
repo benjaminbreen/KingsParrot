@@ -147,16 +147,24 @@ export class Mason {
         map: maps[key] ?? null,
       })
       if (maps[key]?.userData.panes && scene.userData.evening) {
+        // The same alpha channel carries a weak reflection on unlit windows
+        // and the stronger candlelight on the lit ones.
         material.onBeforeCompile = (shader) => {
           shader.uniforms.twilight = scene.userData.evening
           shader.fragmentShader =
             'uniform float twilight;\n' +
             shader.fragmentShader.replace(
-              '#include <map_fragment>',
+              '#include <opaque_fragment>',
               `
-           #include <map_fragment>
-           totalEmissiveRadiance+=twilight*(1.-diffuseColor.a)*vec3(1.65,.568,.118);
-           diffuseColor.a=1.;
+            float lamp=1.-diffuseColor.a;
+            vec3 eye=normalize(vViewPosition);
+            vec3 reflection=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+            float glass=smoothstep(.02,.10,lamp)*(1.-.88*twilight);
+            float edge=1.-abs(dot(eye,normal));
+            outgoingLight+=glass*vec3(.19,.32,.46)*(.08+.81*edge*edge)*smoothstep(-.37,.22,reflection.y);
+            outgoingLight+=twilight*max(0.,lamp-.115)*vec3(1.95,.686,.136);
+            diffuseColor.a=1.;
+            #include <opaque_fragment>
           `,
             )
         }

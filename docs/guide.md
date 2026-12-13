@@ -27,12 +27,24 @@ Pick a city. The gold label points to the first window. Fly near it and press **
 | J | Read the field book and inspect finds |
 | K | Revisit conversations, clues, theft scores and the courier register |
 | R | Race the finch in River dash |
+| N | Open Paper moths in free flight |
+| L | Cycle the light in free flight. Choose Story to follow the case again. |
 | H | Hide the flight display for a picture |
 | Esc | Pause or go back |
 
 Drag horizontally to turn while flying. On a touch screen use the left stick, the rise and dive buttons and the gold label. A landscape screen gives the widest view.
 
 Steal three voices. At each guarded door, match a speaker and a command to the two parts of the hint. Use the arrows next to the words or the keyboard’s up and down arrows for the speaker and left and right for the command. Make the call to lure the keeper away.
+
+## Paper moths
+
+Press **N** or tap the moth button while flying. Each city has a fictional letter in three parts. The first hatches over the river. The numbered tabs let you read a page again or replay it for a higher score. Leaving the hunt returns you to your starting point without advancing the case.
+
+Drag a circle or steer with the arrow keys. Cross the golden thread behind your tail to make a loop. Only the moths inside it count. The first two make a good pair to practise on. The clock waits until you move. Keep the loops small enough to meet the end of the thread before it slips away.
+
+A single moth earns 100 points. A pair earns 300 and a trio earns 600. Catch them all for ten more points per second left. The later pages have black moths marked with red rings. Catch one and the loop is spoiled, costing three seconds. Press **Space** or tap the bell to freeze the clock and the moths for just over three seconds. While the rings are blue you can safely enclose ink. The bell takes ten seconds to recharge.
+
+Completing all three pages in one city leaves gold dust in your wake there. You can switch it off in the pause menu. Page scores and the gold trail belong to the current plot.
 
 ## The house cats
 
@@ -50,7 +62,7 @@ The diamonds on the map are small treasures. Fly close to collect one. The notes
 
 ## Another plot
 
-Progress saves in the browser separately for each city. Return to the same site in the same browser to continue. For the offline version, keep the file in the same location. Some browsers limit local storage for files. A chase resumes from the belfry. **Esc → New plot** asks before replacing one city's case. A new plot changes both the culprit and the scheme. The seed also controls the orders, evidence locations, courier register, treasure positions, caged birds, songs and route. Each city has five schemes, eight couriers and two choices at the end. The witness discoveries, stolen notes and both endings depend on the scheme. An existing save keeps its original scheme and courier. River records, crowns and theft scores belong to a single case.
+Progress saves in the browser separately for each city. Return to the same site in the same browser to continue. For the offline version, keep the file in the same location. Some browsers limit local storage for files. A chase resumes from the belfry. **Esc → New plot** asks before replacing one city's case. A new plot changes both the culprit and the scheme. The seed also controls the orders, evidence locations, courier register, treasure positions, caged birds, songs and route. Each city has five schemes, eight couriers and two choices at the end. The witness discoveries, stolen notes and both endings depend on the scheme. An existing save keeps its original scheme and courier. River records, crowns, letters and theft scores belong to a single case.
 
 ## Two days
 
@@ -61,6 +73,8 @@ Progress saves in the browser separately for each city. Return to the same site 
 The field book pages after River dash explain two details in the scenery. The gap in the row of houses on [London Bridge in Hollar’s 1647 panorama](https://folgerpedia.folger.edu/Old_London_Bridge_in_Hollar%27s_Long_View_of_London) informed the river approach. One arch is enlarged to allow for the macaw’s wings. The model of [Maria Ana’s coach](https://www.mncoches.gov.pt/colecao/coche-de-d-maria-ana-de-austria) in Lisbon is a miniature. Its position on the square is invented.
 
 The field book has 14 entries per city with references. The letters and diaries establish part of each day. The bird, courier network, cats, crime stories, dialogue, river races, puzzles, weather, scenes between documented events and alternative endings are inventions. The characters are stylized figures. A scene can include people whose presence together that day is uncertain. The maps compress geography, including the distances between the palace rooms and the rest of Lisbon. Buildings are open-sided stage sets at the marked perches. Roof collision uses simple envelopes. Rigging, decorative walls, awnings and trees can intersect the camera at close range.
+
+The moon in [Lisbon](https://www.astropixels.com/ephemeris/moon/phases1701.html) is three days past new. In [London](https://www.astropixels.com/ephemeris/moon/phases1601.html), 15 February in the English calendar corresponds to 25 February in the Gregorian calendar, two days past first quarter. Fred Espenak’s phase tables informed the lit portions of the discs. We chose the scale, placement, stars and cloud cover for the view from the river.
 
 ## Exploring the city
 
@@ -79,18 +93,20 @@ The plans in `src/londonPlan.js` and `src/lisbonPlan.js` supply the game and the
 - `node scripts/survey.mjs --all` checks the portable build’s camera, map, sources and return to play in WebKit. Add `--small` for a short landscape screen.
 - `node scripts/compare.mjs current` measures four fixed camera paths in WebKit at 1280 × 800 and saves stills in `test-results`. The test excludes initial shader compilation and counts the reflection pass. It uses the game engine with the HUD hidden. Source and assets should match the most recent build.
 
+The lighting pass uses half-resolution depth samples for soft shadows under eaves and around corners. It blurs highlights at one eighth resolution. The Light graphics setting skips these passes and the river reflection pass. The game also switches to Light if the frame rate stays low.
+
 ### Performance check
 
-On the development Mac, the four WebKit runs below used the same seed, paths, 1280 × 800 viewport and 36 measured animation frames per view after warmup. At this refresh rate, a 17 ms frame interval is about 60 frames per second. These figures describe this test machine. They exclude startup and do not predict performance on every GPU.
+We compared the original public version (`e382e82`) and the Paper Moths build in consecutive WebKit runs on the same Mac. Each view used the same seed and camera path, a 1280 × 800 viewport and 36 frames after warmup. Both versions measured a 33 ms median on all four paths in this comparison. Earlier runs on the same machine measured 17 ms for both. Frame pacing varies with the device and conditions. These short samples exclude startup and shader compilation.
 
-| Camera path | Earlier median | Updated median | Updated 90th percentile | Triangles before | Triangles after |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Lisbon waterfront | 17 ms | 17 ms | 17 ms | 502,571 | 461,976 |
-| Lisbon roofs | 17 ms | 17 ms | 18 ms | 418,281 | 358,418 |
-| London waterfront | 17 ms | 17 ms | 17 ms | 457,632 | 455,931 |
-| London roofs | 17 ms | 17 ms | 17 ms | 331,976 | 290,702 |
+| Camera path | Original 90th percentile | Paper Moths 90th percentile | Original triangles | Paper Moths triangles |
+| --- | ---: | ---: | ---: | ---: |
+| Lisbon waterfront | 34 ms | 35 ms | 461,976 | 455,888 |
+| Lisbon roofs | 34 ms | 34 ms | 358,418 | 352,330 |
+| London waterfront | 34 ms | 34 ms | 455,931 | 454,771 |
+| London roofs | 34 ms | 34 ms | 290,702 | 289,542 |
 
-The additional material batches increased draw calls. The new ship reflections and distant pedestrian models reduced the geometry submitted in all four views. The single-file game is about 6.35 MiB.
+The single-file game is about 6.4 MiB. The new moths, music, feathers and sky effects add no downloads during play.
 
 ## Project files
 
@@ -98,6 +114,7 @@ The additional material batches increased draw calls. The new ship reflections a
 - `src/flight.js`, `src/macaw.js` and `src/songbirds.js` control the camera and birds. The buildings, people, rooms, weather and chart use procedural geometry, shaders and canvas drawing.
 - `src/prowl.js` controls the cats and the theft rules. `src/table.js`, `src/cat.js` and `src/gilding.js` draw the tabletop. `src/river.js` controls the mail course. `src/cameos.js` draws the sixteen portraits.
 - `src/sound.js` synthesizes the scores and sound effects with Web Audio. Mimicry uses local English speech voices if present. Mute speech in the pause menu.
+- `src/silk.js` handles loops and scoring. `src/specimen.js` draws the six moths and the ink moth. `src/nocturne.js` animates the folded wings in 3D. `src/thread.js` draws the thread and the illustrated plates.
 - The Blender source for the merchantman is [merchant.py](../scripts/merchant.py). The exported GLB is included. [Artwork notes and prompts](../ART.md) describe the four raster assets. The typefaces are Bodoni Moda, Libre Caslon Text and Archivo. The open font licenses are in `art`. Both builds include those licenses and the Three.js license.
 
 ### Browser checks

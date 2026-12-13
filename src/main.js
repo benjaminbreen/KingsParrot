@@ -1,3 +1,5 @@
+import { drawThread, mountPlate } from './thread.js'
+import { leaves } from './specimen.js'
 import { newSurvey, controlSurvey, locationName } from './survey.js'
 import { front } from './front.js'
 import { caseFile, chronicles, clamp, evidence, fresh, goal, winCount } from './cases.js'
@@ -141,7 +143,10 @@ function show(name, html) {
             : ['pause', 'map', 'help', 'book', 'loading'].includes(name)
               ? 'pause'
               : 'dialog'
-  sound.mode(name === 'heist' ? 'heist' : scene, s?.city)
+  sound.mode(
+    name === 'hunt' ? 'silk' : name === 'still' ? 'pause' : name === 'heist' ? 'heist' : scene,
+    s?.city,
+  )
   $('toast').classList.remove('on')
 }
 function stack(fn) {
@@ -226,6 +231,8 @@ async function start(city, reset = false) {
     }
   }
   s.rescued ??= []
+  s.moths ??= {}
+  lightIndex = 0
   s.thefts ??= {}
   s.ruledOut ??= []
   f = caseFile(city, s.seed, !s.edition)
@@ -327,6 +334,14 @@ function fly() {
       '<h3>' +
       jobName() +
       '</h3><div id="track"></div></div><nav>' +
+      (!active()
+        ? button(
+            'cabinet',
+            icon('moth') + '<span>Paper moths</span>',
+            'post nightPost',
+            'title="Paper moths · N" aria-label="Paper moths"',
+          )
+        : '') +
       (!active()
         ? button(
             'post',
@@ -470,6 +485,8 @@ function tick(now, id) {
       'heist',
       'river',
       'survey',
+      'hunt',
+      'cabinet',
       'read',
       'nest',
       'ending',
@@ -482,7 +499,14 @@ function tick(now, id) {
     last = now
     return
   }
-  if (mode !== 'survey' && mode !== 'river' && mode !== 'heist' && mode !== 'fly' && now - last < 32)
+  if (
+    mode !== 'hunt' &&
+    mode !== 'survey' &&
+    mode !== 'river' &&
+    mode !== 'heist' &&
+    mode !== 'fly' &&
+    now - last < 32
+  )
     return
   const dt = clamp((now - last) * 0.001, 0.001, 0.067)
   last = now
@@ -545,9 +569,221 @@ function tick(now, id) {
     const name = view.name || locationName(s.city, view.x, view.z)
     if ($('district').textContent !== name) $('district').textContent = name
   }
+  if (mode === 'hunt') catching(now)
   if (mode === 'river') showDash()
   if (mode === 'fly') updateHUD(now)
 }
+let plateIndex = 0,
+  threadPointer = null
+const lights = ['Story', 'Moonlight', 'Sunset', 'Daylight']
+let lightIndex = 0
+function cycleLight() {
+  lightIndex = (lightIndex + 1) % 4
+  e.light = [null, 1, s.city === 'lisbon' ? 0.65 : 0.235, 0][lightIndex]
+  if (mode === 'pause') pause()
+  else note(lights[lightIndex], 1700)
+}
+function mount() {
+  return (
+    '<figure class="glass"><canvas width="1160" height="1160" id="mothPlate" aria-label="An illustrated paper moth"></canvas><figcaption>' +
+    leaves[s.city][plateIndex][0] +
+    '</figcaption></figure>'
+  )
+}
+function collection(level) {
+  if (active()) return
+  const records = s.moths
+  const next = [0, 1, 2].find((i) => !records[i])
+  plateIndex = level ?? next ?? 0
+  if (plateIndex > 0 && !records[plateIndex - 1]) return
+  e.moths(plateIndex)
+  const [, place, , , , , , letter] = leaves[s.city][plateIndex]
+  const score = records[plateIndex]
+  const tabs = leaves[s.city]
+    .map(([title], i) =>
+      button(
+        'platelet-' + i,
+        (i && !records[i - 1] ? icon('lock') : records[i] ? icon('moth') : '') + ['I', 'II', 'III'][i],
+        i === plateIndex ? 'chosen' : '',
+        'aria-label="' +
+          title +
+          '" aria-pressed="' +
+          (i === plateIndex) +
+          '" ' +
+          (i && !records[i - 1] ? 'disabled' : ''),
+      ),
+    )
+    .join('')
+  show(
+    'cabinet',
+    mount() +
+      left(
+        tag(titleCase(s.city) + ' &nbsp;·&nbsp; A story after dark') +
+          '<h2>Paper moths</h2><div class="chapters">' +
+          tabs +
+          '</div>' +
+          (score
+            ? '<blockquote>' + letter + '</blockquote>' + tag('Best · ' + score + ' points')
+            : '<p>' +
+              (plateIndex === 0
+                ? 'A letter left by the candle has sprouted wings. Catch the pieces to read it.'
+                : 'The next page is loose above ' +
+                  place +
+                  '. Black moths carry ink. A loop with ink costs three seconds.') +
+              '</p>') +
+          '<p class="aside">Drag or use the arrows to fly a circle around the moths. Cross your own trail to close it. Catch several at once for a bonus.</p>' +
+          btn('hatch', (score ? 'Replay' : 'Fly over') + ' ' + place) +
+          '<footer>' +
+          button('wake', 'Back to the city', 'plain') +
+          (score && plateIndex < 2
+            ? button('platelet-' + (plateIndex + 1), 'Next page →', 'plain')
+            : '') +
+          '</footer>',
+      ) +
+      '<nav>' +
+      audioBtn() +
+      glyph('wake', 'cross', 'Close · Esc') +
+      '</nav>',
+  )
+  mountPlate(s.city, plateIndex)
+}
+function hatch(resume = false) {
+  if (!resume) e.moths(plateIndex, true)
+  threadPointer = null
+  const g = e.hunt
+  show(
+    'hunt',
+    '<canvas id="silk"></canvas><div class="lantern">' +
+      tag('Paper moths &nbsp;·&nbsp; ' + ['I', 'II', 'III'][plateIndex]) +
+      '<b id="tally">0 / ' +
+      g.count +
+      '</b><span id="points">0 points</span></div>' +
+      '<div id="minutes">' +
+      Math.ceil(g.left) +
+      '</div><nav>' +
+      audioBtn() +
+      glyph('still', 'pause', 'Pause · Esc') +
+      '</nav><div id="fold"></div><div class="silkHelp" id="catchHelp"></div>' +
+      button(
+        'chime',
+        icon('bell') + '<span id="bellLabel">Still time</span>',
+        'chime',
+        'title="Still time · Space"',
+      ),
+  )
+  last = performance.now()
+}
+function catching(now) {
+  const g = e.hunt
+  for (const event of g.events) sound.event(event)
+  g.events.length = 0
+  drawThread($('silk'), g, e.frame, now * 0.001)
+  const set = (id, text) => {
+    if ($(id).textContent !== text) $(id).textContent = text
+  }
+  set('tally', g.got + ' / ' + g.count)
+  set('points', g.score + ' points')
+  set('minutes', Math.ceil(g.left) + '')
+  const bell = $('bellLabel').parentElement
+  bell.disabled = g.cooldown > 0 || !g.started
+  set(
+    'bellLabel',
+    g.frozen
+      ? 'Still · ' + Math.ceil(g.frozen)
+      : g.cooldown
+        ? 'Bell · ' + Math.ceil(g.cooldown)
+        : 'Still time',
+  )
+  set('fold', g.life ? g.notice : '')
+  $('fold').style.opacity = Math.min(1, g.life * 4)
+  set(
+    'catchHelp',
+    !g.started
+      ? g.level
+        ? 'Circle the bright moths · Avoid red rings'
+        : 'Drag or use arrows to circle the moths'
+      : g.time < 6
+        ? 'Cross your own trail to close the loop'
+        : !g.cooldown
+          ? 'Space or bell · Freeze time' + (g.level ? ' & ink' : '')
+          : g.level && !g.frozen
+            ? 'Keep the red rings out of your loop'
+            : 'Several in one loop earn more',
+  )
+  if (!g.done) return
+  const won = g.got === g.count,
+    previous = s.moths[plateIndex] || 0
+  const [name, , , , , , , letter] = leaves[s.city][plateIndex]
+  if (won) {
+    s.moths[plateIndex] = Math.max(previous, g.score)
+    save()
+  }
+  sound.event(won ? 'win' : 'bell')
+  sound.motor(0, false)
+  show(
+    'folded',
+    mount() +
+      left(
+        tag(
+          g.score +
+            ' points &nbsp;·&nbsp; ' +
+            (won && g.score > previous ? 'New best' : g.got + ' / ' + g.count + ' caught'),
+        ) +
+          '<h2>' +
+          (won ? name : 'The candle went out') +
+          '</h2>' +
+          (won
+            ? '<blockquote>' + letter + '</blockquote>'
+            : '<p>Keep the loops tight. Ring the bell to stop the clock and put the ink to sleep.</p>') +
+          '<p class="aside">' +
+          (won && plateIndex === 2
+            ? 'The letter is whole. You’ve earned a trail of gold in ' + titleCase(s.city) + '.'
+            : 'Best loop &nbsp;·&nbsp; ' +
+              g.bestLoop +
+              ' &emsp; Ink stains &nbsp;·&nbsp; ' +
+              g.mistakes) +
+          '</p>' +
+          (won && plateIndex < 2
+            ? btn('platelet-' + (plateIndex + 1), 'Unfold the next page')
+            : won
+              ? btn('wake', 'Fly with gold')
+              : btn('hatch', 'Try again')) +
+          '<footer>' +
+          button('platelet-' + plateIndex, 'Pages', 'plain') +
+          (won ? button('hatch', 'Play again', 'plain') : '') +
+          button('wake', 'Back to the city', 'plain') +
+          '</footer>',
+      ),
+  )
+  mountPlate(s.city, plateIndex)
+}
+function still() {
+  if (mode !== 'hunt') return
+  e.hunt.path.length = 0
+  threadPointer = null
+  show(
+    'still',
+    left(
+      tag('Paper moths') +
+        '<h2>Time suspended</h2><p>Loop around the bright moths and cross your trail. Red rings spoil a loop. Press Space or tap the bell to freeze the moths, ink and clock for three seconds.</p>' +
+        btn('rekindle', 'Resume') +
+        '<footer>' +
+        button('hatch', 'Restart', 'plain') +
+        button('wake', 'Back to the city', 'plain') +
+        '</footer>',
+    ),
+  )
+}
+function aimThread(ev) {
+  if (threadPointer !== ev.pointerId) return
+  const { width, height, scale } = e.frame
+  e.hunt.aim((ev.clientX - width / 2) / scale, (ev.clientY - height / 2) / scale)
+}
+function wake() {
+  e.wake()
+  fly()
+}
+
 let riverPointer = null
 function post() {
   if (active()) return
@@ -1366,6 +1602,8 @@ function help() {
           ['F', 'Cry and dash'],
           ['Q', 'Follow the wind'],
           ['R', 'Race the blue finch'],
+          ['N', 'Catch paper moths by moonlight'],
+          ['L', 'Change the light in free flight'],
           ['V', 'Explore the city from above'],
           ['M', 'Choose a perch'],
           ['J', 'Read the field book'],
@@ -1597,6 +1835,8 @@ function pause() {
         button('help', 'Controls', 'plain') +
         button('book', 'Field book', 'plain') +
         button('papers', 'Case papers', 'plain') +
+        button('light', 'Light · ' + lights[lightIndex], 'plain') +
+        (s.moths[2] ? button('gold', 'Gold trail ' + (s.hideGold ? 'off' : 'on'), 'plain') : '') +
         button('voices', 'Voices ' + (voices ? 'on' : 'off'), 'plain') +
         button(
           'quality',
@@ -1644,6 +1884,26 @@ function routine(a) {
         : 'Show descriptions'
       return
     }
+    case 'cabinet':
+      return collection()
+    case 'platelet':
+      return collection(i)
+    case 'hatch':
+      return hatch()
+    case 'chime':
+      return e.hunt.bell()
+    case 'still':
+      return still()
+    case 'rekindle':
+      return hatch(true)
+    case 'wake':
+      return wake()
+    case 'light':
+      return cycleLight()
+    case 'gold':
+      s.hideGold = !s.hideGold
+      save()
+      return pause()
     case 'post':
       return post()
     case 'air':
@@ -1818,11 +2078,19 @@ window.addEventListener('keydown', (ev) => {
   if (k === 'Enter' && ev.target.closest('button,a')) return
   if (
     ['Space', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(k) &&
-    ['fly', 'survey', 'river', 'heist', 'lock'].includes(mode)
+    ['fly', 'survey', 'river', 'heist', 'lock', 'hunt'].includes(mode)
   )
     ev.preventDefault()
   if (ev.repeat) return
   unlock()
+  if (mode === 'hunt') {
+    if (k === 'Escape') return still()
+    if (k === 'Space') return e.hunt.bell()
+    e.keys.add(k)
+    return
+  }
+  if (mode === 'still' && k === 'Escape') return hatch(true)
+  if ((mode === 'cabinet' || mode === 'folded') && k === 'Escape') return wake()
   if (mode === 'survey') {
     if (k === 'Escape' || k === 'KeyV') return fly()
     if (k === 'KeyM') return map()
@@ -1870,6 +2138,8 @@ window.addEventListener('keydown', (ev) => {
     e.keys.add(k)
     if (k === 'KeyV' && !active()) return survey()
     if (k === 'KeyK' && !active()) return routine('papers')
+    if (k === 'KeyN' && !active()) return collection()
+    if (k === 'KeyL' && !active()) return cycleLight()
     if (k === 'KeyR' && !active()) return post()
     if (k === 'KeyM') map()
     if (k === 'KeyJ') routine('book')
@@ -1897,6 +2167,13 @@ window.addEventListener('keyup', (ev) => e?.keys.delete(ev.code))
 let drag = null,
   stick = null
 window.addEventListener('pointerdown', (ev) => {
+  if (mode === 'hunt' && !ev.target.closest('button')) {
+    threadPointer = ev.pointerId
+    e.hunt.path.length = 0
+    ev.target.setPointerCapture(ev.pointerId)
+    aimThread(ev)
+    return
+  }
   if (mode === 'river' && !ev.target.closest('button')) {
     riverPointer = ev.pointerId
     e.steering = { z: e.run.z, y: e.run.y, mx: ev.clientX, my: ev.clientY }
@@ -1928,6 +2205,7 @@ window.addEventListener('pointerdown', (ev) => {
   }
 })
 function move(ev) {
+  if (mode === 'hunt') return aimThread(ev)
   if (mode === 'river') return steerRiver(ev)
   if (mode === 'heist' && ev.pointerId === deskPointer) desk.point(ev.clientX, ev.clientY)
   if (mode !== 'fly') return
@@ -1950,6 +2228,7 @@ window.addEventListener('pointermove', move)
 for (const evName of ['pointerup', 'pointercancel'])
   window.addEventListener(evName, (ev) => {
     if (!e) return
+    if (ev.pointerId === threadPointer) threadPointer = null
     if (ev.pointerId === riverPointer) riverPointer = null
     if (ev.pointerId === deskPointer) deskPointer = null
     if (ev.pointerId === drag?.id) {
@@ -1969,12 +2248,14 @@ for (const evName of ['pointerup', 'pointercancel'])
     }
   })
 window.addEventListener('blur', () => {
+  if (mode === 'hunt') still()
   if (mode === 'fly') pause()
   if (mode === 'river') rest()
   if (mode === 'heist') pauseDesk()
   e?.keys.clear()
 })
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden && mode === 'hunt') still()
   if (document.hidden && mode === 'fly') pause()
   if (document.hidden && mode === 'river') rest()
   if (document.hidden && mode === 'heist') pauseDesk()

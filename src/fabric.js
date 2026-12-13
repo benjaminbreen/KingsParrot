@@ -3,9 +3,9 @@
 import * as T from 'three'
 import { Mason } from './geometry.js'
 import { random } from './cases.js'
-import { bounds, corners, shore, spatial, terrain } from './planning.js'
-import { shopSheet } from './shops.js'
-const { min, max, abs, sin, cos, PI, floor } = Math
+import { corners, shore, spatial, terrain } from './planning.js'
+import { shopSheet, shopHeight, levels } from './shops.js'
+const { min, max, abs, floor } = Math
 
 function paintGround(city, plan) {
   const c = document.createElement('canvas')
@@ -29,7 +29,7 @@ function paintGround(city, plan) {
     }
   }
   g.lineJoin = g.lineCap = 'round'
-  g.fillStyle = l ? '#cba876' : '#907863'
+  g.fillStyle = l ? '#bda175' : '#7c675d'
   g.fillRect(-280, -244, 560, 300)
   for (let i = 0; i < 2800; i++) {
     const x = r() * 550 - 275,
@@ -39,25 +39,40 @@ function paintGround(city, plan) {
   }
   for (const [, w, line] of plan.roads) path(line, l ? '#ac8962' : '#766359', w + 1.1)
   for (const [, w, line] of plan.roads) {
-    path(line, l ? '#e0bd91' : '#ac9583', w)
-    path(line, l ? '#d2ac82' : '#8c7769', w * 0.66)
-    path(line, l ? '#e1c192' : '#a28e79', w * 0.54)
+    path(line, l ? '#efd09d' : '#b99f8a', w)
+    path(line, l ? '#b7936f' : '#70615a', w * 0.66)
+    path(line, l ? '#ddbd94' : '#9e8a76', w * 0.55)
     path(line, l ? '#bea47e' : '#715947', 0.18)
   }
   for (const [, poly] of plan.squares) path(poly, l ? '#f4d9ac' : '#b5a18e')
   path(plan.water, l ? '#eecf9e' : '#af9272', l ? 12 : 6.3)
   path(plan.water, '#7e6756', 0.89)
-  // Bake soft contact shading around buildings, with a second long band on
-  // the colder side. The entire street surface takes one sample of this atlas.
+  // Mud around the steps, wheel tracks and the lighter rim of the quay.
+  for (let i = 0; i < 1100; i++) {
+    const x = r() * 506 - 253,
+      y = shore(city, x) - r() * (l ? 6 : 3)
+    g.fillStyle = r() < 0.66 ? '#351d2323' : '#ffe9c137'
+    g.fillRect(x, y, r() * 2.4 + 0.2, r() * 0.46 + 0.11)
+  }
+  for (const [, w, pts] of plan.roads) {
+    if (w > 4.7) {
+      path(pts, l ? '#6a351f4c' : '#291b2442', w * 0.38)
+      path(pts, l ? '#f1d6ab70' : '#f3d7b360', w * 0.27)
+    }
+  }
+  // Shade the feet of buildings and trees in the ground texture.
   for (const b of [...plan.lots, ...plan.reserved.filter((b) => b.w < 33 && b.d > 8)]) {
     g.save()
     g.translate(b.x, b.z)
     g.rotate(b.angle)
     for (const [s, color] of [
-      [1.75, '#24162324'],
-      [0.87, '#25172936'],
-      [0.38, '#130f1e60'],
-      [0.1, '#1f161aa0'],
+      [2.8, '#2018260f'],
+      [1.8, '#25192319'],
+      [1.18, '#24162329'],
+      [0.75, '#25172935'],
+      [0.45, '#190f1e50'],
+      [0.25, '#190f1e67'],
+      [0.12, '#1f161aa0'],
     ]) {
       g.fillStyle = color
       g.fillRect(-b.w * 0.5 - s, -b.d * 0.5 - s, b.w + 2 * s, b.d + 2 * s)
@@ -65,23 +80,19 @@ function paintGround(city, plan) {
     g.restore()
   }
   for (const [x, z, w] of plan.trees) {
-    g.beginPath()
-    g.arc(x, z, w, 0, 2 * PI)
-    g.fillStyle = '#20261955'
-    g.fill()
+    const radius = w * 1.5
+    const shade = g.createRadialGradient(x, z, 0, x, z, radius)
+    shade.addColorStop(0, '#101620ac')
+    shade.addColorStop(0.72, '#20221a38')
+    shade.addColorStop(1, '#20221a00')
+    g.fillStyle = shade
+    g.fillRect(x - radius, z - radius, radius * 2, radius * 2)
   }
   for (let i = 0; i < 9000; i++) {
     const x = r() * 510 - 255,
       z = r() * 236 - 188
     g.fillStyle = i % 2 ? '#fff1c11b' : '#42292615'
     g.fillRect(x, z, 0.24 + r() * 1.75, 0.26 + r() * 0.48)
-  }
-  // Feather the rough edges of the yards, then draw wheels and foot traffic.
-  for (const [, w, pts] of plan.roads) {
-    if (w > 4.7) {
-      path(pts, l ? '#60392332' : '#34212a2d', w * 0.37)
-      path(pts, l ? '#f1d6ab59' : '#e6c4a638', w * 0.26)
-    }
   }
   const map = new T.CanvasTexture(c)
   map.colorSpace = T.SRGBColorSpace
@@ -160,8 +171,10 @@ export function groundwork(scene, city, maps, plan, M) {
         '#include <map_fragment>',
         `
      #include <map_fragment>
-     vec3 pavers=texture2D(stones,vMapUv*vec2(83.,44.)).rgb;
-     diffuseColor.rgb*=.54+.96*pavers;
+     vec3 pavers=texture2D(stones,vMapUv*vec2(97.,52.)).rgb;
+     // Colder joints contrast with smooth, lighter stone. Let the ground
+     // painting show through the rougher grey paving of the lanes.
+     diffuseColor.rgb*=vec3(.14,.21,.29)+1.43*pavers;
    `,
       )
     if (pool) {
@@ -182,7 +195,7 @@ export function groundwork(scene, city, maps, plan, M) {
   m.receiveShadow = true
   scene.add(m)
 }
-function place(M, lot, atlas, city, lights, index) {
+function place(M, lot, atlas, city, lights) {
   const l = city === 'lisbon'
   const { x, z, u, v, w, d, h, gable, rise, outer, small } = lot
   const r = random(lot.salt),
@@ -195,38 +208,39 @@ function place(M, lot, atlas, city, lights, index) {
   const top = lot.y + h,
     peak = top + rise
   const palette = l
-    ? [0xfff5e5, 0xfff2db, 0xe8f2f6, 0xffdaaf, 0xffdbc4, 0xfff8e6, 0xf5edd4]
+    ? [0xfffefa, 0xfff7e2, 0xbde9ff, 0xffe197, 0xffc3af, 0xfff8e6, 0xddd8b9]
     : [0xe9e6e5, 0xfcebcf, 0xdbc8b1, 0xd7cbc1, 0xffecd8, 0xfff7e9]
   const col = pick(palette),
     clay = tile === 5
   const roof = l
     ? pick([0xe4ac84, 0xffedd5, 0xffdbc5, 0xfffbf9, 0xffcda7, 0xe9c6a7, 0xf1edda])
     : clay
-      ? pick([0x935b4a, 0xb48e76, 0x805d51, 0xa47769, 0x996f57, 0xa68974])
-      : pick([0x897971, 0xb4aaa3, 0xd9c1a5, 0xa89b92, 0xc3beb2])
+      ? pick([0xbc8360, 0xbb9476, 0x916559, 0xe9b8a6, 0xa78572, 0xb69989])
+      : pick([0xb3a99e, 0xe9d7c3, 0xeedecf, 0xb0b5bf, 0xe1ddd1])
   const trim = l ? pick([0xffffff, 0xffe2af, 0xe6c59f, 0xded6bd]) : pick([0x67412a, 0x342520, 0x593327])
   const dark = l ? 0x74432f : 0x322524
   const P = (i, y, j) => [x + u * i - v * j, y, z + v * i + u * j]
   const rod = (p, q, t, color, k = 4) => M.rod(p, q, t, color, k)
   const quad = M.quad.bind(M)
-  const k = small
-    ? 0
-    : (h < 8 ? 0 : h < 11 ? 1 : h < 14 ? 7 : 10) +
-      Math.floor(r() * (h < 8 ? 3 : h < 11 ? 6 : h < 14 ? 6 : 6))
+  const k = small ? 0 : (h < 8 ? 0 : h < 11 ? 1 : h < 14 ? 7 : 10) + Math.floor(r() * (h < 8 ? 3 : 6))
   const lip = !l && gable && !small && !outer ? 0.38 : 0.02
-  function facade(A, B, C, D, idx) {
-    const i = idx % 4,
-      j = floor(idx / 4)
-    const batch = M.batch(atlas)
-    quad(A, B, C, D, col, atlas, 1, 1, l ? 0.51 : 0.43)
-    const p = batch.uv.length - 8,
-      lo = (i + 0.008) / 4,
-      hi = (i + 0.992) / 4,
-      y0 = 1 - (j + 0.992) / 4,
-      y1 = 1 - (j + 0.008) / 4
-    batch.uv.splice(p, 8, lo, y0, hi, y0, hi, y1, lo, y1)
+  // Keep the sample a few pixels inside each patch, even at oblique angles.
+  function panel(points, x, y, width, height, tint, shade = 1) {
+    M.face(points, tint, atlas, 1, 1, shade)
+    const uv = M.batch(atlas).uv,
+      lo = (x + 3) / 2048,
+      hi = (x + width - 3) / 2048,
+      y0 = 1 - (y + height - 3) / shopHeight,
+      y1 = 1 - (y + 3) / shopHeight
+    if (points.length === 4) uv.splice(-8, 8, lo, y0, hi, y0, hi, y1, lo, y1)
+    else uv.splice(-6, 6, lo, y0, hi, y0, (lo + hi) * 0.5, y1)
   }
-  // Projecting upper floors give the black-and-white houses their deep eaves.
+  function facade(A, B, C, D, idx) {
+    panel([A, B, C, D], (idx % 4) * 512, floor(idx / 4) * 512, 512, 512, col, l ? 0.46 : 0.39)
+  }
+  function signboard(points) {
+    panel(points, (lot.salt % 16) * 128, 2560, 128, 128, 0xffffff)
+  }
   for (const sign of [-1, 1]) {
     const q = sign * b + lip * (sign > 0)
     facade(P(-a * sign, base, q), P(a * sign, base, q), P(a * sign, top, q), P(-a * sign, top, q), k)
@@ -241,8 +255,74 @@ function place(M, lot, atlas, city, lights, index) {
   const pad = outer ? 0.16 : 0.24,
     ax = a + pad,
     bz = b + pad
-  const ridge = (color) => (l ? 0xdc7442 : color === 6 ? 0x48454a : 0x773d2b)
-  const roofFace = (A, B, C, D, n1, n2) => quad(A, B, C, D, roof, tile, n1 / 6.2, n2 / 5.4, 0.76)
+  const ridge = tile === 5 ? (l ? 0xd67640 : 0x9e5132) : 0x686570
+  const style = random(lot.salt ^ 138275)
+  const start = style(),
+    band = style()
+  // Project each tiled slope from its eave. Stretching a square to the ridge
+  // had made the tile courses diverge on the two halves of a hip.
+  function roofFace(A, B, C, D, width, run, inset = 0) {
+    const U = tile === 5 ? 4.5 : 4.3,
+      V = tile === 5 ? 4.05 : 3.65
+    const yEnd = band + Math.hypot(run, C[1] - A[1]) / V
+    M.face(D ? [A, B, C, D] : [A, B, C], roof, tile, 1, 1, 0.68)
+    const uv = M.batch(tile).uv
+    if (D)
+      uv.splice(
+        -8,
+        8,
+        start,
+        band,
+        start + width / U,
+        band,
+        start + (width - inset) / U,
+        yEnd,
+        start + inset / U,
+        yEnd,
+      )
+    else uv.splice(-6, 6, start, band, start + width / U, band, start + (width * 0.5) / U, yEnd)
+  }
+  // Each dormer sits on the roof plane. Its cheeks run into that same plane
+  // where the pitched hood meets the tiles.
+  function attic(sign, middle, span, run, turn) {
+    if (outer || small || run < 2.25 || rise < 1.9 || span < 2.35) return
+    const scale = min(1, rise * 0.38),
+      half = 0.81 * scale
+    const front = run * 0.78
+    const sill = top + rise * (1 - front / run)
+    const overhang = 0.145
+    const sillTop = sill + scale * 1.12,
+      crest = sillTop + scale * 0.82
+    const hit = (run * (peak - sillTop)) / rise,
+      end = (run * (peak - crest)) / rise
+    const X = (i, y, j) => (turn ? P(j * sign, y, middle - i * sign) : P(middle + i * sign, y, j * sign))
+    const A = X(-half, sillTop, front),
+      B = X(half, sillTop, front)
+    const swatch = 1536 + 256 * (lot.salt % 2)
+    panel(
+      [X(-half, sill - 0.08, front), X(half, sill - 0.08, front), B, A],
+      swatch,
+      2304,
+      256,
+      256,
+      col,
+      0.69,
+    )
+    panel([A, B, X(0, crest, front)], swatch, 2048, 256, 256, col, 0.78)
+    for (const s of [-1, 1]) {
+      const a = half * s
+      M.face([X(a, sill, front), X(a, sillTop, front), X(a, sillTop, hit)], trim, 0, 1, 1, 0.44)
+      const e = a + overhang * s
+      roofFace(
+        X(e, sillTop - 0.05, front + overhang),
+        X(e, sillTop - 0.05, hit - 0.1),
+        X(0, crest + 0.04, end - 0.1),
+        X(0, crest + 0.04, front + overhang),
+        front - hit + overhang,
+        half,
+      )
+    }
+  }
   if (gable) {
     for (const t of [-1, 1]) {
       const g = bz * t + lip * (t > 0)
@@ -251,54 +331,43 @@ function place(M, lot, atlas, city, lights, index) {
         P(ax * t, top, -bz * t + lip * (t < 0)),
         P(0, peak, -bz * t + lip * (t < 0)),
         P(0, peak, g),
-        bz * 2,
-        ax + rise * 0.41,
+        bz * 2 + lip,
+        ax,
       )
       const A = P(-ax * t, top, g),
         B = P(ax * t, top, g),
         C = P(0, peak, g)
-      M.face([A, B, C], t > 0 ? 0xe7d0ac : 0xbdab94, 7, 1, 0.9, 0.55)
+      panel([A, B, C], (lot.salt % 3) * 512, 2048, 512, 512, col, 0.78)
       if (!outer && !small) {
-        quad(P(-ax, top - 0.28, g), P(ax, top - 0.28, g), P(ax, top, g), P(-ax, top, g), trim)
-        for (let s of [-1, 1]) {
-          const e = ax * s
+        const o = g + t * 0.038
+        quad(
+          P(-ax, top - 0.22, o),
+          P(ax, top - 0.22, o),
+          P(ax, top + 0.1, o),
+          P(-ax, top + 0.1, o),
+          trim,
+        )
+        for (const n of [-1, 1]) {
+          const e = n * (ax + 0.06)
           quad(
-            P(e, top, g + 0.01 * t),
-            P(e * 0.91, top, g + 0.01 * t),
-            P(0, peak - 0.17, g + 0.01 * t),
-            P(0, peak + 0.09, g + 0.01 * t),
+            P(e, top - 0.18, o),
+            P(e * 0.9, top - 0.12, o),
+            P(0, peak - 0.19, o),
+            P(0, peak + 0.11, o),
             dark,
           )
           quad(
-            P(e * 0.84, top, g + 0.02 * t),
-            P(e * 0.73, top, g + 0.02 * t),
-            P(0, top + rise * 0.53, g + 0.02 * t),
-            P(0, top + rise * 0.66, g + 0.02 * t),
-            trim,
+            P(e, top - 0.18, o),
+            P(e, top - 0.18, g - t * 0.26),
+            P(0, peak + 0.11, g - t * 0.26),
+            P(0, peak + 0.11, o),
+            ridge,
           )
         }
-        quad(
-          P(-0.12, top, g + 0.023 * t),
-          P(0.12, top, g + 0.023 * t),
-          P(0.12, peak, g + 0.023 * t),
-          P(-0.12, peak, g + 0.023 * t),
-          trim,
-        )
-        if (t > 0 && rise > 2.4) {
-          quad(
-            P(-0.41, top + 0.41, g + 0.05),
-            P(0.41, top + 0.41, g + 0.05),
-            P(0.41, top + 1.52, g + 0.05),
-            P(-0.41, top + 1.52, g + 0.05),
-            0x352722,
-          )
-          quad(
-            P(-0.25, top + 0.54, g + 0.075),
-            P(0.25, top + 0.54, g + 0.075),
-            P(0.25, top + 1.38, g + 0.075),
-            P(-0.25, top + 1.38, g + 0.075),
-            r() < 0.35 ? 0xd3a467 : 0x496065,
-          )
+        if (t > 0 && style() < 0.48) {
+          const side = style() > 0.5 ? 1 : -1
+          attic(side, b * 0.45, bz, ax, true)
+          if (b > 4.2 && style() < 0.58) attic(side, -b * 0.45, bz, ax, true)
         }
       }
     }
@@ -310,8 +379,8 @@ function place(M, lot, atlas, city, lights, index) {
         B = P(ax * s, top, bz * s),
         C = P(ridgeLen * s, peak, 0),
         D = P(-ridgeLen * s, peak, 0)
-      roofFace(A, B, C, D, ax * 2, bz + rise * 0.42)
-      M.face([B, P(ax * s, top, -bz * s), C], roof, tile, bz / 3.1, rise / 3.62, 0.64)
+      roofFace(A, B, C, D, ax * 2, bz, ax - ridgeLen)
+      roofFace(B, P(ax * s, top, -bz * s), C, null, bz * 2, ax - ridgeLen)
       if (outer) continue
       quad(P(-ax * s, top - 0.35, bz * s), P(ax * s, top - 0.35, bz * s), B, A, trim)
       quad(
@@ -321,9 +390,22 @@ function place(M, lot, atlas, city, lights, index) {
         P(-ax * s, top - 0.15, bz * s),
         dark,
       )
-      if (l && !small && s === 1) {
-        for (const u of [-1, 1]) rod(P(u * ax, top, bz), P(ridgeLen * u, peak, 0), 0.074, 0xd87342, 3)
-        rod(C, D, 0.09, ridge(tile), 3)
+      if (!small) {
+        // A thin run of caps catches the sun along each hip.
+        for (const u of [-1, 1]) {
+          const edge = P(u * ax, top + 0.114, bz * s),
+            end = P(ridgeLen * u, peak + 0.114, 0)
+          quad(P(u * (ax - 0.135), top, bz * s), edge, end, P((ridgeLen - 0.135) * u, peak, 0), ridge)
+          quad(edge, P(u * ax, top, (bz - 0.135) * s), P(ridgeLen * u, peak, -0.135 * s), end, ridge)
+        }
+        if (s === 1) {
+          rod(C, D, 0.117, ridge, 3)
+          if (style() < (l ? 0.35 : 0.78) && ridgeLen > 1.05) {
+            const mult = ax > 4 && ridgeLen > 1.98 && style() < 0.61
+            attic(1, mult ? -1.38 : 0, ax, bz, false)
+            if (mult) attic(1, 1.38, ax, bz, false)
+          }
+        }
       }
     }
   }
@@ -361,9 +443,9 @@ function place(M, lot, atlas, city, lights, index) {
   // Doors, linen, painted awnings, overhanging shop signs and iron balconies.
   const side = r() < 0.5 ? -1 : 1
   const f = b + lip + 0.018,
-    post = h > 10 ? 3 : 2
+    post = levels[k] - 1
   if (l && r() < 0.67) {
-    const y = top - (top - base) * (k > 6 ? 0.53 : 0.385)
+    const y = top - ((top - base) * (levels[k] > 3 && style() < 0.64 ? 2 : 1)) / levels[k]
     const len = a * 0.78
     quad(P(-len, y, f + 0.76), P(len, y, f + 0.76), P(len, y, f), P(-len, y, f), 0xf2d6b3)
     quad(
@@ -390,19 +472,27 @@ function place(M, lot, atlas, city, lights, index) {
       P(-len, y + 0.87, f + 0.73),
       0x253330,
     )
-    if (r() < 0.55) {
-      const n = side * a * 0.35
-      quad(
-        P(n - 0.6, y - 0.46, f + 0.81),
-        P(n + 0.6, y - 0.38, f + 0.84),
-        P(n + 0.6, y + 0.87, f + 0.78),
-        P(n - 0.6, y + 0.87, f + 0.78),
-        pick([0xffebc9, 0xd74532, 0x2c8181]),
+    if (r() < 0.61) {
+      const n = side * a * 0.31,
+        w = min(0.88, a * 0.42)
+      panel(
+        [
+          P(n - w, y - 0.86, f + 0.88),
+          P(n + w, y - 0.81, f + 0.94),
+          P(n + w, y + 0.87, f + 0.78),
+          P(n - w, y + 0.87, f + 0.78),
+        ],
+        (lot.salt % 3) * 512,
+        2048,
+        512,
+        512,
+        0xffffff,
+        0.72,
       )
     }
   } else if (!l && r() < 0.72) {
     for (let n = 1; n <= post; n++) {
-      const y = top - ((top - base) * n) / (k > 6 ? 4 : 3)
+      const y = top - ((top - base) * n) / levels[k]
       quad(
         P(-a, y, f + 0.18),
         P(a, y, f + 0.18),
@@ -419,57 +509,69 @@ function place(M, lot, atlas, city, lights, index) {
       )
     }
   }
-  if (r() < 0.31) {
-    const y = base + 3.16,
-      canopy = pick([0xaf3929, 0x12554a, 0xb16e21, 0x2b6471])
+  const head = max(base + 2.5, min(base + 4.18, base + (top - base) / levels[k]))
+  if (r() < 0.42) {
+    const y = head - 0.06,
+      canopy = pick([0xae3427, 0x12594b, 0xd89423, 0x2a6c82, 0x8b2c34])
+    const span = min(a * 0.94, 2.42),
+      mid = side * (a - span) * 0.55
+    const X = (u, y, d) => P(mid + (u * span) / 3.5, y, f + d)
     for (let j = -3; j <= 3; j++) {
-      const u = side * 0.36 * a + j * 0.468,
-        tone = j % 2 ? canopy : 0xffe6be
-      quad(
-        P(u, y - 0.48, f + 1.32),
-        P(u + 0.478, y - 0.48, f + 1.32),
-        P(u + 0.478, y, f),
-        P(u, y, f),
-        tone,
-      )
-      quad(
-        P(u, y - 0.77, f + 1.32),
-        P(u + 0.478, y - 0.77, f + 1.32),
-        P(u + 0.478, y - 0.48, f + 1.32),
-        P(u, y - 0.48, f + 1.32),
-        tone,
-      )
+      const tone = j % 2 ? canopy : 0xffebc5
+      const A = X(j - 0.5, y - 0.49, 1.51),
+        B = X(j + 0.5, y - 0.49, 1.51)
+      quad(A, B, X(j + 0.5, y, 0), X(j - 0.5, y, 0), tone)
+      quad(X(j - 0.49, y - 0.82, 1.51), X(j + 0.49, y - 0.82, 1.51), B, A, tone, 0, 1, 1, 0.72)
+      M.face([X(j - 0.49, y - 0.82, 1.51), X(j + 0.49, y - 0.82, 1.51), X(j, y - 0.98, 1.51)], tone)
     }
-  } else if (!l && r() < 0.52) {
-    const n = side * 0.74 * a,
-      y = base + 4.02
-    rod(P(n, y, f), P(n, y + 0.08, f + 1.54), 0.062, dark)
-    quad(
-      P(n, y - 1.18, f + 0.31),
-      P(n, y - 1.18, f + 1.37),
-      P(n, y, f + 1.37),
-      P(n, y, f + 0.31),
-      pick([0x64221e, 0x12423d, 0x242127]),
-    )
-    for (let t of [-0.016, 0.016])
-      M.face(
-        [P(n + t, y - 0.82, f + 0.56), P(n + t, y - 0.82, f + 1.15), P(n + t, y - 0.25, f + 0.83)],
-        0xe9ad45,
-      )
+  } else if (r() < (l ? 0.28 : 0.66)) {
+    const x = side * 0.68 * a,
+      y = head + 1.1
+    rod(P(x, y, f), P(x, y + 0.08, f + 1.86), 0.065, dark)
+    const X = (v, d) => P(x, y + v, f + d)
+    signboard([X(-1.48, 0.29), X(-1.48, 1.7), X(-0.07, 1.7), X(-0.07, 0.29)])
   }
 }
+// Derive small ridges from the color samples that have already been read.
+// The surface smooths out with the mip level of distant roofs.
+function glaze(shader) {
+  shader.fragmentShader = shader.fragmentShader
+    .replace(
+      '#include <normal_fragment_maps>',
+      `
+      #include <normal_fragment_maps>
+      float clay=dot(diffuseColor.rgb,vec3(.56,.32,.12));
+      vec3 slope=normalize(dFdx(vViewPosition))*dFdx(clay)+normalize(dFdy(vViewPosition))*dFdy(clay);
+      normal=normalize(normal+1.45*slope);
+    `,
+    )
+    .replace(
+      '#include <opaque_fragment>',
+      `
+      #if NUM_DIR_LIGHTS > 0
+        vec3 bisection=normalize(normalize(vViewPosition)+directionalLights[0].direction);
+        float shine=pow(max(0.,dot(normal,bisection)),28.);
+        outgoingLight+=reflectedLight.directDiffuse*shine*vec3(.46,.62,.8);
+      #endif
+      #include <opaque_fragment>
+    `,
+    )
+}
+
 export function houses(scene, city, maps, plan, lights) {
   const atlas = shopSheet(maps, city)
   const index = spatial()
   const sections = [new Mason(), new Mason(), new Mason()]
-  for (const [i, b] of plan.lots.entries()) {
+  for (const b of plan.lots) {
     const row = b.outer ? 2 : b.z > 6 ? 1 : 0
-    place(sections[row], b, atlas, city, lights, i)
+    place(sections[row], b, atlas, city, lights)
     if (!b.outer) index.add(b)
   }
   for (const [i, m] of sections.entries()) {
     const group = m.build(scene, maps)
     for (const obj of group.children) {
+      const mat = obj.material
+      if (mat.map === maps[5] || mat.map === maps[6]) mat.onBeforeCompile = glaze
       if (i === 1) obj.layers.enable(1)
       if (i === 2) {
         obj.castShadow = false

@@ -28,3 +28,9 @@ Wide landscape horizontal 2:1 cloudscape. A single stunning masterful romantic o
 ## The street plans
 
 The new city layouts, facade sheets, traffic, rivercraft, lighting, gallery views and engraved charts are drawn in code. The historical maps listed in the field book informed the road connections and landmark placement. The game does not embed scans of those maps. The tower precinct uses the earlier plan in the Historic Royal Palaces source pack. The working boats are stylized period types. The larger sailing vessels use the existing Blender mesh with a reduced set of faces for water reflections.
+
+## Paper moths and night flight
+
+The six paper moths and the black ink moth are imaginary. [specimen.js](src/specimen.js) draws the wings, scales, eyespots and combs with canvas paths. The illustrated plate and the flying insect share that drawing. [nocturne.js](src/nocturne.js) curves each wing in a vertex shader. The letters and the music for the hunt are original to the game.
+
+The macaw’s feather shafts and vanes, the tiled roofs, attic lights and painted shop signs are built in code. The river uses a [section through the waterfront](src/waterline.js) to place foam along the hulls and quay walls. The [lighting pass](src/optics.js) uses the depth buffer for soft contact shadows and gathers light from bright surfaces. The moon phases and artistic liberties are described in the [flight guide](docs/guide.md#two-days).

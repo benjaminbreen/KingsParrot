@@ -111,6 +111,7 @@ export class Sound {
     this.speed = 0
     this.dive = false
     this.heistTick = 0
+    this.waltz = 0
     this.last = {}
   }
   unlock() {
@@ -133,6 +134,7 @@ export class Sound {
   mode(name, city = 'lisbon') {
     city = city === 'london' ? city : 'lisbon'
     if (this.scene === name && this.city === city) return
+    if (name === 'silk' && this.scene !== 'pause') this.waltz = 0
     if (this.city !== city || (name !== 'pause' && name !== 'heist')) this.heistTick = 0
     if (this.city !== city || name === 'title' || name === 'end') {
       this.tick = 0
@@ -319,8 +321,19 @@ export class Sound {
       title = this.scene === 'title'
     const s = scores[this.city]
     while (this.next < now + 0.19) {
-      const dt = s.step * (heist ? 0.81 : chase ? 0.77 : title ? 1.07 : 1 - 0.058 * this.speed)
-      if (heist) this.tableDance(s, this.heistTick++, this.next, dt)
+      const dt =
+        s.step *
+        (this.scene === 'silk'
+          ? 1.16
+          : heist
+            ? 0.81
+            : chase
+              ? 0.77
+              : title
+                ? 1.07
+                : 1 - 0.058 * this.speed)
+      if (this.scene === 'silk') this.nightMusic(s, this.waltz++, this.next, dt)
+      else if (heist) this.tableDance(s, this.heistTick++, this.next, dt)
       else this.division(s, this.tick++, this.next, dt, chase)
       this.next += dt
     }
@@ -331,6 +344,22 @@ export class Sound {
       }
       this.nextCall = now + 8 + Math.random() * 16
     }
+  }
+  nightMusic(s, tick, t, step) {
+    // A repeating six-beat figure. The two plucked lines exchange parts.
+    const beat = tick % 12,
+      bar = Math.floor(tick / 12) % 16
+    const bass = s.bass[bar],
+      chord = s.chords[bass],
+      side = bar % 2 ? 0.43 : -0.43
+    const pattern = this.city === 'london' ? [0, 1, 3, 2, 1, 2] : [0, 2, 1, 3, 2, 1]
+    if (!beat) this.sustain(bass, t, 0.053, step * 10, 'viol', 0.08)
+    if (beat % 2 === 0) this.pluck(chord[pattern[beat / 2]], t, 0.075, step * 6, this.music, side)
+    if (beat === 3 || beat === 9) {
+      const degree = beat === 3 ? 2 : 1
+      this.pluck(chord[degree] + 12, t, 0.047, step * 7, this.music, -side)
+    }
+    if (bar % 4 === 3 && beat === 6) this.sustain(chord[2], t, 0.044, step * 5, 'wood', 0.29)
   }
   knock(out, t, f, vol) {
     const g = this.gain(out, 0)
@@ -505,6 +534,15 @@ export class Sound {
         this.pluck(key + p, t + spacing * i, vol, d, out, 0.23 * Math.sin(i))
       })
     switch (kind) {
+      case 'silk':
+      case 'chord':
+        run(kind === 'chord' ? [0, 7, 12, 15, 19, 24] : [7, 15, 19], 0.047, 0.12, 0.9)
+        this.sweep(out, t, 480, 3300, 0.045, 0.04, 0.06, 0.19)
+        break
+      case 'chime':
+        this.peal(hz(key), t, 0.078, 3.2, -0.54)
+        this.peal(hz(key + 7), t + 0.12, 0.05, 3, 0.54)
+        break
       case 'bark':
         this.bark(t, 271 + pano(12), 0.18)
         this.bark(t + 0.211, 336 + pano(17), 0.145)

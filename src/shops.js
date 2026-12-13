@@ -2,13 +2,18 @@
 // carries its candlelight, so lead bars and shutters stay dark after sunset.
 import * as T from 'three'
 import { random } from './cases.js'
+import { atticSheet } from './attics.js'
+
+export const shopHeight = 2688
+export const levels = [2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5]
 export function shopSheet(maps, city) {
   const name = 'panes-' + city
   const found = maps.findIndex((m) => m?.name === name)
   if (found > 0) return found
   const l = city === 'lisbon'
   const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 2048
+  canvas.width = 2048
+  canvas.height = shopHeight
   const c = canvas.getContext('2d')
   const rect = (x, y, w, h, ink) => {
     c.fillStyle = ink
@@ -34,8 +39,8 @@ export function shopSheet(maps, city) {
   }
   const dark = '#281c18',
     shadow = '#190d135c',
-    cream = '#ffebc7',
-    sand = '#ceab78'
+    cream = '#ffebc7'
+
   for (let k = 0; k < 16; k++) {
     const r = random(k * 1237 + (l ? 1214 : 1516)),
       pick = (a) => a[(r() * a.length) | 0]
@@ -44,7 +49,7 @@ export function shopSheet(maps, city) {
     c.beginPath()
     c.rect(0, 0, 512, 512)
     c.clip()
-    const storeys = [2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5][k]
+    const storeys = levels[k]
     const floors = 512 / storeys,
       cols = k % 3 === 1 ? 3 : 2,
       bay = 512 / cols
@@ -58,8 +63,8 @@ export function shopSheet(maps, city) {
       brick = !l && !timber
     const wall = pick(
       l
-        ? ['#ffedce', '#fff6da', '#f9bc87', '#cc815c', '#e5b278', '#fceacb', '#f5d6af', '#f5b19b']
-        : ['#cda777', '#e6d5b9', '#f9e7cc', '#d9bd99', '#a49c89'],
+        ? ['#fffbec', '#fff6da', '#ffd298', '#df9274', '#f2c881', '#fceacb', '#f5e8d7', '#e8ae94']
+        : ['#deb387', '#ece3d6', '#fff2da', '#e1d1b1', '#b3bab3'],
     )
     const sill = l ? pick(['#e6bc89', '#e6dec6', '#fff2db', '#d4b282']) : lumber
     rect(0, 0, 512, 512, wall)
@@ -77,6 +82,13 @@ export function shopSheet(maps, city) {
       for (let i = 0; i < 4400; i++) {
         rect(r() * 512, r() * 512, 1 + r() * 17, r() * 3, r() < 0.5 ? '#7854330d' : '#fff6cd16')
       }
+    }
+    // Water streaks on lime plaster, earthen spatter at the foot of the wall.
+    for (let j = 0; j < 26; j++) {
+      const x = r() * 512,
+        t = r() * 512,
+        dh = 21 + r() * 130
+      rect(x, t, r() * 9 + 1, dh, grad(x, t, 0, dh, '#51292016', '#4c241200'))
     }
     function moulding(x, y, w, h, tone = sill) {
       rect(x + 3, y + 4, w + 3, h + 2, shadow)
@@ -103,6 +115,17 @@ export function shopSheet(maps, city) {
       }
       moulding(1, top, 510, l ? 5 : 11)
       rect(0, top, 512, ground ? 31 : 19, grad(0, top, 0, ground ? 31 : 19, shadow, '#28130600'))
+      if (l && k % 3 !== 1) {
+        // Frieze of blue and yellow glazed lozenges.
+        const row = top + 11
+        rect(0, row - 6, 512, 12, '#18496e')
+        rect(0, row - 5, 512, 9, cream)
+        for (let j = 0; j < 32; j++) {
+          const u = j * 16
+          path([u - 7, row, u, row - 5, u + 7, row, u, row + 5], '#1f5684', 0, true)
+          rect(u - 2, row - 2, 4, 4, '#ffc342')
+        }
+      }
       for (let i = 0; i < cols; i++) {
         const x = (i + 0.5) * bay
         const h = floors * (ground ? 0.81 : l ? 0.66 : 0.57),
@@ -147,10 +170,15 @@ export function shopSheet(maps, city) {
               t,
               sw,
               h,
-              pick(['#152327', '#171c25', '#393132']),
-              pick(['#739597', '#4c5960', '#4b4340', '#2b3e40']),
+              pick(['#324953', '#1e4048', '#503639']),
+              pick(['#20333d', '#171c25', '#4b3330', '#162325']),
             ),
           )
+          if (r() < 0.72) {
+            const edge = t + h * (0.3 + r() * 0.22)
+            path([a, t, a + sw - 3, t, a + sw - 3, edge - 7, a, edge], '#b7e3f946', 0, true)
+            path([a, edge - 3, a + sw - 3, edge - 10], '#ffdfb877', 2)
+          }
           if (!l)
             for (let t2 = 0; t2 < 5; t2++) {
               rect(a, t + (h * t2) / 5, sw - 3, 1.7, '#c0c1a364')
@@ -160,25 +188,36 @@ export function shopSheet(maps, city) {
           if (l) rect(a, t + h * 0.65, sw, 2, cream)
           if (j !== 0) rect(a - 3, t, 4, h, l ? cream : lumber)
         }
-        if (light) {
-          c.save()
-          c.globalCompositeOperation = 'destination-out'
-          const amount = 0.32 + r() * 0.55
-          for (let j = 0; j < panes; j++) {
-            const a = x - w / 2 + sw * j
-            const glow = grad(
-              a,
-              t,
-              0,
-              h,
-              'rgba(0,0,0,' + amount * 0.52 + ')',
-              'rgba(0,0,0,' + amount + ')',
-            )
-            for (let m = 0; m < 3; m++) rect(a + 2, t + (h * m) / 3 + 2, sw - 6, h / 3 - 4, glow)
-          }
-          c.restore()
+        c.save()
+        c.globalCompositeOperation = 'destination-out'
+        const amount = light ? 0.32 + r() * 0.55 : 0.11
+        for (let j = 0; j < panes; j++) {
+          const a = x - w / 2 + sw * j
+          const glow = grad(
+            a,
+            t,
+            0,
+            h,
+            'rgba(0,0,0,' + amount * 0.52 + ')',
+            'rgba(0,0,0,' + amount + ')',
+          )
+          for (let m = 0; m < 3; m++) rect(a + 2, t + (h * m) / 3 + 2, sw - 6, h / 3 - 4, glow)
         }
-        if (l && r() < 0.61) {
+        c.restore()
+        if (ground && k % 2) {
+          // Jars, bolts of cloth and bottles on the counter behind the sill.
+          const bottom = t + h - 3
+          for (let j = 0; j < 8; j++) {
+            const a = x - w * 0.48 + j * w * 0.12,
+              b = bottom - h * (0.12 + r() * 0.24)
+            const tone = pick(['#87382b', '#175553', '#c8894d', '#d8c08c'])
+            rect(a, b, w * 0.105, bottom - b, tone)
+            rect(a + w * 0.03, b - 5, w * 0.055, 6, tone)
+            rect(a, b - 1, w * 0.11, 2, '#ffe7b6')
+            rect(a + w * 0.014, b + 3, w * 0.027, bottom - b - 3, '#fadaae65')
+          }
+        }
+        if (l && r() < 0.81) {
           for (let s of [-1, 1]) {
             const a = s === -1 ? x - w * 0.5 - frame - w * 0.222 : x + w * 0.5 + frame
             rect(a + 4, t + 4, w * 0.22, h, shadow)
@@ -189,6 +228,16 @@ export function shopSheet(maps, city) {
         }
         moulding(x - w * 0.6, t + h + 3, w * 1.2, 6)
         if (l && k % 2 === 0) moulding(x - w * 0.66, t - 11, w * 1.32, 6)
+        if (l && k % 4 === 0 && !ground) {
+          const a = x - w * 0.6,
+            b = t + h + 4
+          rect(a, b, w * 1.2, 6, '#873920')
+          for (let n = 0; n < 45; n++) {
+            const px = a + w * 1.2 * r(),
+              py = b - r() * 9
+            rect(px, py, 5, 6, pick(['#34723b', '#2e4421', '#a8ab31', '#d52c29', '#b02f45']))
+          }
+        }
         if (ground && k % 2) {
           rect(x - w * 0.66, t, w * 1.32, h * 0.33, shadow)
           for (let j = 0; j < 7; j++)
@@ -201,11 +250,12 @@ export function shopSheet(maps, city) {
       rect(a, 0, 19, 512, timber ? lumber : sill)
       if (l || brick) for (let y = 0; y < 512; y += 22) moulding(a - 4, y, 24, 21)
     }
-    for (let j = 0; j < 128; j++) rect(0, j * 4, 512, 1, j % 5 ? '#21150911' : '#ffefcf14')
+    for (let j = 0; j < 600; j++) rect(r() * 512, 512 - r() * 64, 2 + r() * 19, r() * 5, '#170c141b')
     rect(0, 0, 512, 65, grad(0, 0, 0, 65, '#1d0d0c99', '#1d0d0c00'))
     rect(0, 410, 512, 102, grad(0, 410, 0, 102, '#19080800', '#1f152273'))
     c.restore()
   }
+  atticSheet(c, l)
   const map = new T.CanvasTexture(canvas)
   map.name = name
   map.anisotropy = 4

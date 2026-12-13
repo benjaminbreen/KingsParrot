@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { random } from './cases.js'
+import { waterline } from './waterline.js'
 
 // A periodic height field, its two slopes and a sparse star field share a tile.
 // A second current crosses the first at an angle, so their peaks come and go.
@@ -121,9 +122,9 @@ function seabirds(scene) {
 export function sky(scene, renderer, city, clouds) {
   const l = city === 'lisbon'
   scene.userData.evening = { value: 0 }
-  const haze = new T.Color(l ? 0xf6e5d2 : 0xbdc9d4)
-  scene.fog = new T.FogExp2(haze, l ? 0.00325 : 0.0041)
-  const sun = new T.DirectionalLight(l ? 0xffe7bd : 0xffd5a3, l ? 2.89 : 2.98)
+  const haze = new T.Color(l ? 0xffe5c9 : 0xb6bfd2)
+  scene.fog = new T.FogExp2(haze, l ? 0.00316 : 0.00355)
+  const sun = new T.DirectionalLight(l ? 0xffe6b3 : 0xffd69d)
   const dir = new T.Vector3(-0.82, l ? 0.69 : 0.47, 0.5).normalize()
   sun.position.copy(dir).multiplyScalar(230)
   sun.castShadow = true
@@ -136,8 +137,8 @@ export function sky(scene, renderer, city, clouds) {
   sun.shadow.radius = 2
   sun.shadow.autoUpdate = false
   sun.shadow.needsUpdate = true
-  const ambient = new T.HemisphereLight(l ? 0xd6eaff : 0xb9d7ff, l ? 0xfdb789 : 0xe59966, 1.16)
-  const fill = new T.DirectionalLight(0xcce5ff, 0.49)
+  const ambient = new T.HemisphereLight(l ? 0xc2e6ff : 0xbcd5ff, l ? 0xffb688 : 0xe4a176, 1.13)
+  const fill = new T.DirectionalLight(0xbbdeff, 0.41)
   fill.position.set(3, 2, -4)
   scene.add(sun, ambient, fill)
   const mirror = new T.PerspectiveCamera(),
@@ -168,9 +169,11 @@ export function sky(scene, renderer, city, clouds) {
     renderer.setClearColor(0x142425, 1)
   }
   const tide = ripples(),
-    moon = new T.Vector3(-0.92, 0.195, 0.402).normalize()
+    moon = new T.Vector3(-1, l ? 0.16 : 0.163, l ? 0.062 : 0.105).normalize()
+  let outline
   const u = {
     mirrorTex: { value: surface.texture },
+    surf: { value: null },
     skim: { value: new T.Vector4() },
     course: { value: new T.Vector2() },
     reflected: { value: 0 },
@@ -212,58 +215,91 @@ export function sky(scene, renderer, city, clouds) {
         `
       void main(){
         vec3 d=normalize(p);
-        float h=max(0.,d.y), a=max(0.,dot(d,sun));
-        float elevation=smoothstep(-.025,.21,h);
-        // Let the high cirrus shear across the sunlit cumulus.
+        float h=max(0.,d.y);
+        float elevation=smoothstep(-.029,.158,h);
         float az=atan(d.z,d.x)*.63661977;
-        float drift=time*.00082;
-        vec2 uv=vec2(az+.51+d.x*.13+drift,.304+h*1.69);
-        uv.y+=.078*d.x-.065*d.z+.055*london;
-        float wind=textureLod(ripple,vec2(az*.5-drift,.2+h*.16),1.).b-.5;
-        uv+=vec2(.022,.126)*wind;
-        vec3 paint=textureLod(clouds,uv,.5).rgb;
-        float detail=textureLod(clouds,uv+vec2(.005,.016),2.).r;
-        float cloud=smoothstep(.035,.58,paint.r);
-        float edge=clamp((paint.r-detail)*1.2,0.,.43);
-        float light=smoothstep(.34,1.,paint.r);
-        vec3 blue=mix(vec3(.004,.159,.393),vec3(.033,.098,.174),london);
-        vec3 air=mix(blue*1.67,blue*.69,smoothstep(.14,.86,h));
-        air+=vec3(.038,.065,.055)*(1.-smoothstep(.14,.48,h));
-        vec3 shade=mix(vec3(.216,.292,.396),vec3(.104,.153,.221),london);
-        vec3 pearl=mix(vec3(1.046,.864,.674),vec3(.921,.849,.764),london);
-        vec3 billow=mix(shade,pearl,light)+.53*(paint-vec3(paint.r));
-        vec3 col=mix(air+paint*.12,billow+edge*vec3(.72,.53,.38),cloud);
-        col=mix(col,blue*.57,smoothstep(.415,.81,h));
-        // Long uneven fans of light below breaks in the cloud bank.
-        float fan=(d.x*sun.z-d.z*sun.x)/max(.11,sun.y-d.y);
-        float shafts=textureLod(ripple,vec2(fan*.25+drift,.73),1.6).b;
+        float drift=time*.00089;
+        // The low bank moves as a body. A little wind deforms the higher
+        // turrets, and thin fragments shear off on a second, faster current.
+        vec2 uv=vec2(az+.51+d.x*.13+drift,.303+h*1.73);
+        uv.y+=.068*d.x-.082*d.z+.045*london;
+        vec3 wind=textureLod(ripple,vec2(az*.5-drift,.2+h*.19),1.).rgb-.5;
+        uv+=vec2(.027,.134)*wind.b;
+        vec3 paint=textureLod(clouds,uv,.4).rgb;
+        float detail=textureLod(clouds,uv+vec2(.006,.018),2.).r;
+        float cloud=smoothstep(.045,.52,paint.r)*(1.-smoothstep(.394,.65,h));
+        float edge=clamp((paint.r-detail)*1.37,0.,.43);
+        float light=smoothstep(.39,1.,paint.r);
+        float cirrus=textureLod(ripple,vec2(az*.5+.2+drift*2.8,h*1.59+wind.g*.085),1.).b;
+        cirrus=smoothstep(.53,.93,cirrus)*smoothstep(.12,.39,h)*(1.-smoothstep(.52,.88,h));
+
+        float a=max(0.,dot(d,sun));
         float glare=pow(a,8.);
-        col+=vec3(.74,.49,.27)*glare*(shafts-.44)*(1.-smoothstep(.1,max(.13,sun.y+.12),h));
-        vec3 gold=mix(vec3(1.,.82,.53),vec3(1.,.49,.18),dusk);
-        col*=mix(vec3(1.),vec3(.91,.49,.51),dusk);
-        col+=gold*(.31*glare+.7*pow(a,86.)+2.8*pow(a,1180.))*(1.-cloud*.47);
-        col+=gold*1.8*smoothstep(.99977,.99987,a);
+        vec3 blue=mix(vec3(.004,.146,.429),vec3(.024,.084,.167),london);
+        vec3 air=blue*mix(1.62,.20,smoothstep(.08,.82,h));
+        air+=vec3(.043,.087,.082)*(1.-smoothstep(.075,.375,h));
+        vec3 shade=mix(vec3(.14,.219,.346),vec3(.063,.103,.185),london);
+        vec3 pearl=mix(vec3(1.16,.91,.613),vec3(1.03,.896,.73),london);
+        vec3 gold=mix(vec3(1.,.826,.57),vec3(1.,.365,.159),dusk);
+        // At sunset, keep the shadowed flanks purple while catching the light
+        // on the loose edges and higher peaks of the clouds.
+        float afterglow=1.-smoothstep(.046,.39,h);
+        air=mix(air,mix(vec3(.057,.064,.2),vec3(.57,.16,.154),afterglow),dusk);
+        pearl=mix(pearl,vec3(.99,.313,.162),dusk);
+        shade=mix(shade,vec3(.19,.068,.154),dusk);
+        vec3 billow=mix(shade,pearl,light)+(.49-.27*dusk)*(paint-vec3(paint.r));
+        billow+=gold*edge*(.85+dusk*.48+glare);
+        vec3 col=mix(air+cirrus*pearl*.19,billow,cloud);
+        float fan=(d.x*sun.z-d.z*sun.x)/max(.11,sun.y-d.y);
+        float shafts=textureLod(ripple,vec2(fan*.31+drift,.73),1.6).b;
+        shafts=(shafts-.51)*(1.-smoothstep(.095,max(.14,sun.y+.08),h));
+        col+=gold*glare*(.38+.82*shafts);
+        col+=gold*(.87*pow(a,88.)+3.3*pow(a,1060.))*(1.-cloud*.39);
+        col=mix(fogTint,col,elevation);
+        col+=vec3(1.,.83,.48)*2.5*smoothstep(.99951,.9996,a);
+
         if(night>0.){
           float m=max(0.,dot(d,moon));
-          float stars=textureLod(ripple,2.8*d.xz/(d.y+.93),0.).a;
-          vec3 nightSky=mix(vec3(.017,.042,.115),vec3(.002,.006,.031),smoothstep(.13,.76,h));
-          nightSky+=stars*vec3(.64,.8,1.)*smoothstep(.06,.31,h);
-          vec3 silver=vec3(.39,.62,1.);
-          float bank=cloud*(1.-smoothstep(.42,.71,h));
-          vec3 mist=silver*(.041+.087*light+.12*edge);
-          nightSky=mix(nightSky,mist,bank*.8);
-          nightSky+=silver*(.084*pow(m,25.)+.21*pow(m,270.));
-          // Waxing gibbous moon, about eleven days into the lunar cycle.
-          if(m>.9992){
-            vec2 disc=vec2(dot(d,normalize(vec3(-moon.z,0.,moon.x))),d.y-moon.y)*32.;
-            float rock=textureLod(ripple,disc*.133,1.).b;
-            float terminator=disc.x+.61*sqrt(max(0.,1.-disc.y*disc.y));
-            vec3 lunar=vec3(.154,.21,.36)+vec3(1.,.96,.78)*(.38+rock*.75)*smoothstep(-.09,.04,terminator);
-            nightSky=mix(nightSky,lunar,1.-smoothstep(.92,1.04,dot(disc,disc)));
+          vec2 st=d.xz/(d.y+1.1);
+          vec2 grain=textureLod(ripple,st*.98,1.3).gb;
+          float ribbon=abs(dot(d,vec3(.29,.65,.70))+.045+grain.r*.10);
+          float milky=(1.-smoothstep(.01,.25,ribbon))*grain.g;
+          float stars=textureLod(ripple,2.76*st,0.).a;
+          float sparks=textureLod(ripple,1.41*st.yx,0.).a;
+          float twinkle=.82+.18*sin(time*2.9+grain.g*49.);
+          vec3 horizon=mix(vec3(.084,.044,.207),vec3(.01,.071,.179),london);
+          vec3 zenith=vec3(.002,.005,.033);
+          vec3 sky=mix(horizon,zenith,smoothstep(.03,.31,h));
+          vec3 silver=mix(vec3(.72,.69,1.),vec3(.37,.73,1.),london);
+          sky+=vec3(.049,.073,.19)*milky*(grain.r+grain.g);
+          sky+=(stars*silver*(1.1+milky*1.2)+sparks*vec3(.98,.84,.69)*twinkle)*smoothstep(.04,.18,h);
+          // Breaks in the cloud let stars through. Light grazes the edge
+          // closest to the moon, leaving the thicker lower layer in shadow.
+          vec3 mist=silver*(.012+.072*light+.159*edge+.015*wind.b);
+          float bank=cloud*(1.-smoothstep(.26,.48,h));
+          sky=mix(sky,mist,bank*.86);
+          sky+=silver*(.17*pow(m,26.)+.43*pow(m,295.))*(1.-bank*.21);
+          sky=mix(fogTint,sky,elevation);
+          // Waxing crescent over Lisbon and gibbous over London. Enlarge
+          // the moon for the low chase camera and keep some earthshine.
+          if(m>.998){
+            vec3 right=normalize(vec3(-moon.z,0.,moon.x));
+            vec2 disc=vec2(dot(d,right),dot(d,cross(right,moon)))*25.;
+            float r2=dot(disc,disc);
+            float rock=textureLod(ripple,disc*.14,1.).b;
+            float relief=textureLod(ripple,disc*.39,0.).b;
+            float tilt=mix(.44,.18,london);
+            float x=dot(disc,vec2(cos(tilt),-sin(tilt)));
+            float y=dot(disc,vec2(sin(tilt),cos(tilt)));
+            float terminator=x+mix(-.73,.612,london)*sqrt(max(0.,1.-y*y));
+            vec3 lunar=mix(vec3(.056,.10,.189),silver*.19,.79-london*.56)*(.62+.52*rock);
+            float maria=smoothstep(.25,.56,rock+.27*relief);
+            lunar+=vec3(1.,.98,.826)*(.13+.625*maria+.14*relief+.19*r2)*smoothstep(-.046,.032,terminator);
+            sky=mix(sky,lunar,1.-smoothstep(.939,1.035,r2));
           }
-          col=mix(col,nightSky,night);
+          col=mix(col,sky,night);
         }
-        gl_FragColor=vec4(mix(fogTint,col,elevation),1.);
+        gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`,
     }),
@@ -290,7 +326,7 @@ export function sky(scene, renderer, city, clouds) {
       fragmentShader:
         frag +
         `
-      uniform sampler2D mirrorTex;
+      uniform sampler2D mirrorTex,surf;
       uniform vec4 skim;
       uniform vec2 course;
       uniform float reflected;
@@ -303,11 +339,16 @@ export function sky(scene, renderer, city, clouds) {
         vec3 delta=cameraPosition-p;
         float dist=length(delta);
         vec3 eye=delta/dist;
-        vec2 uv=p.xz*vec2(.026,.054);
+        vec2 uv=p.xz*vec2(.024,.051);
         vec3 swell=texture2D(ripple,uv+time*vec2(.008,-.019)).rgb-.5;
         vec3 chop=texture2D(ripple,mat2(1.53,-1.18,.98,1.96)*uv+time*vec2(-.023,.009)).rgb-.5;
-        vec2 slope=swell.rg*vec2(.335,.51)+vec2(chop.r-chop.g,chop.g+chop.r)*.215;
-        float crest=swell.b+chop.b*.48;
+        vec3 wavelet=texture2D(ripple,uv*vec2(5.74,4.25)+time*vec2(.021,-.054)).rgb-.5;
+        vec2 slope=swell.rg*vec2(.35,.52)+vec2(chop.r-chop.g,chop.g+chop.r)*.249;
+        slope+=wavelet.rg*.143;
+        float crest=swell.b+chop.b*.51+wavelet.b*.21;
+        vec2 coast=vec2(.5,0.)+(p.xz+slope*.72)*vec2(2.5/1024.,2.5/512.);
+        float shore=texture2D(surf,coast).r;
+        shore*=1.-smoothstep(.486,.5,max(abs(coast.x-.5),abs(coast.y-.5)));
         vec3 norm=normalize(vec3(slope.x,1.,slope.y));
         vec3 ref=reflect(-eye,norm);
         float graze=clamp(1.-dot(eye,norm),0.,1.);
@@ -318,36 +359,66 @@ export function sky(scene, renderer, city, clouds) {
           if(all(greaterThan(shadowCoord.xy,vec2(0.))) && all(lessThan(shadowCoord.xy,vec2(1.))))
             lit=texture(sunShadow,shadowCoord+vec3(0.,0.,-.00061));
         #endif
-        vec3 deep=mix(vec3(.003,.134,.143),vec3(.021,.070,.075),london);
-        vec3 base=deep*(.88+crest*.64);
+        // Dark currents cut through the shallow jade reaches. A noisy edge
+        // catches light on the wave faces in front of the masonry and tall ships.
+        vec3 deep=mix(vec3(.002,.072,.108),vec3(.011,.046,.063),london);
+        vec3 shallow=mix(vec3(.004,.295,.303),vec3(.034,.136,.126),london);
+        float current=texture2D(ripple,p.xz*vec2(.005,.009)+time*.0017).b;
+        vec3 base=mix(deep,shallow,smoothstep(.21,.85,current+.22*crest));
+        base*=.89+crest*.83;
         vec3 skyTint=textureLod(clouds,vec2(.58+ref.x*.46+ref.z*.28,.24+ref.y*1.46),4.6).rgb;
-        vec3 overcast=mix(vec3(.10,.34,.51),vec3(.13,.22,.29),london);
-        vec3 env=mix(overcast,fogTint,.68*(1.-smoothstep(.03,.49,ref.y)));
-        env+=skyTint*vec3(.22,.177,.139);
-        env*=mix(vec3(1.),vec3(1.,.68,.63),dusk);
-        vec3 col=mix(base,env,.086+sheen*.77);
-        col*=.52+lit*.48;
-        col=mix(col,col*vec3(.079,.17,.31)+vec3(.001,.006,.019),night);
+        vec3 overcast=mix(vec3(.048,.257,.403),vec3(.057,.151,.245),london);
+        vec3 env=mix(overcast,fogTint,.74*(1.-smoothstep(.03,.45,ref.y)));
+        env+=skyTint*vec3(.23,.215,.211);
+        env*=mix(vec3(1.),vec3(1.,.71,.66),dusk);
+        vec3 col=mix(base,env,.103+sheen*.72)*(.48+.52*lit);
+        col=mix(col,col*vec3(.108,.222,.433)+vec3(.001,.004,.022),night);
+
         vec3 key=normalize(mix(sun,moon,night));
-        float a=max(0.,dot(ref,key));
-        vec3 gold=mix(vec3(1.,.82,.49),vec3(1.,.46,.17),dusk);
-        vec3 shine=mix(gold,vec3(.33,.54,.9),night);
-        col+=shine*(.115*pow(a,12.)+.59*pow(a,135.)+3.2*pow(a,880.))*lit;
+        float a=clamp(dot(ref,key),0.,1.);
+        vec3 gold=mix(vec3(1.,.83,.52),vec3(1.,.409,.126),dusk);
+        vec3 shine=mix(gold,vec3(.31,.711,1.),night);
+        // The wind stretches the reflected disc into a broken path of glitter.
+        float dx=dot(eye,vec3(key.z,0.,-key.x));
+        float band=exp(-dx*dx*10.5)*smoothstep(.54,.94,a);
+        float flashes=smoothstep(.072,.28,wavelet.r+swell.r*.78+chop.b*.63);
+        vec3 sparkle=shine*band*(.07+.93*flashes*flashes);
+        sparkle+=shine*(.093*pow(a,13.)+.39*pow(a,95.)+3.21*pow(a,1070.));
+        float glitter=smoothstep(.29,.412,dot(slope,vec2(.93,-.59))+wavelet.r*.37);
+        sparkle+=shine*glitter*.62*(1.-night*.68);
+        float reflection=0.;
         if(reflected>0.){
           vec2 st=projected.xy/projected.w*.5+.5;
-          st+=slope*vec2(.065,.154)*clamp(34./dist,.31,1.);
+          st+=slope*vec2(.074,.181)*clamp(34./dist,.33,1.);
           vec4 ghost=texture2D(mirrorTex,clamp(st,.001,.999));
           vec2 mask=smoothstep(vec2(0.),vec2(.02),min(st,1.-st));
-          col=mix(col,ghost.rgb*vec3(.69,.83,.86)+deep*.083*(1.-night),ghost.a*mask.x*mask.y*(.66+.3*sheen));
+          reflection=ghost.a*mask.x*mask.y;
+          vec3 tint=ghost.rgb*vec3(.67,.83,.904)+deep*.14*(1.-night);
+          // Amber reflections from the cabin and quay lights.
+          if(night>0.){
+            vec3 neighbour=texture2D(mirrorTex,clamp(st+vec2(0.,slope.y*.33),.001,.999)).rgb;
+            float glow=max(0.,neighbour.r*1.49-neighbour.b*1.82-.012);
+            tint+=ghost.rgb*.62;
+            col+=glow*vec3(1.,.44,.085)*night;
+          }
+          col=mix(col,tint,reflection*(.64+.33*sheen));
         }
+        col+=sparkle*lit*(1.-.83*reflection);
+        vec3 foam=mix(vec3(.69,.97,1.),vec3(.124,.354,.659),night)*(.44+lit*.56);
+        float spray=smoothstep(.24,.80,shore+swell.b*.19+wavelet.g*.42);
+        float eddy=smoothstep(.03,.58,.1+crest+wavelet.r*.38);
+        col*=1.-.54*shore;
+        col+=foam*spray*eddy*.87;
         // The split wake traces the tips of the wings on low passes.
         if(skim.w>0.){
           vec2 q=p.xz-skim.xy;
           float aft=dot(q,-course);
           float side=abs(dot(q,vec2(-course.y,course.x)));
-          float wake=abs(side-1.04-aft*.36+crest*.49);
-          float spray=(1.-smoothstep(.0,.33,wake))*(1.-smoothstep(1.,9.,aft))*smoothstep(-.4,.7,aft);
-          col+=vec3(.76,.90,1.)*spray*skim.w*smoothstep(-.25,.3,crest)*(1.-.68*night);
+          float wake=side-1.04-aft*.36+crest*.49;
+          float trail=(1.-smoothstep(1.,11.,aft))*smoothstep(-.4,.7,aft);
+          float froth=1.-smoothstep(.0,.39,abs(wake));
+          froth+=.45*(1.-smoothstep(.0,.26,abs(wake+.72)));
+          col+=foam*froth*skim.w*trail*(.34+.94*eddy);
           col*=1.-.29*skim.w*(1.-smoothstep(.1,1.16,length(q)));
         }
         float depth=dist*fogDensity;
@@ -386,36 +457,45 @@ export function sky(scene, renderer, city, clouds) {
   )
   scene.add(flecks)
   const noon = haze.clone(),
-    eve = new T.Color(l ? 0xffa578 : 0xf5a47d),
-    nightHaze = new T.Color(0x455b84)
-  const moonlight = new T.Color(0x8cbafa),
+    eve = new T.Color(l ? 0xffa06f : 0xf1a37c),
+    nightHaze = new T.Color(l ? 0x785381 : 0x364f81)
+  const moonlight = new T.Color(l ? 0xa0c0ff : 0x87c6ff),
     sunlight = sun.color.clone(),
-    amber = new T.Color(l ? 0xffa05b : 0xff9252),
-    blue = new T.Color(0x99bfff),
+    amber = new T.Color(l ? 0xff9851 : 0xff9f55),
+    blue = new T.Color(l ? 0xaba4ff : 0x8aadff),
+    indigo = new T.Color(l ? 0x883d79 : 0x574775),
+    reflectedLight = ambient.groundColor.clone(),
     daylight = ambient.color.clone()
   const update = (t, camera, stage) => {
     u.time.value = t
     sky.position.copy(camera.position)
     flecks.position.set(Math.sin(t * 0.3) * 7, Math.cos(t * 0.72) * 1.8, Math.cos(t * 0.24) * 6)
-    const night = l ? 0 : T.MathUtils.smoothstep(stage, 0.25, 0.67)
+    const night = l
+      ? T.MathUtils.smoothstep(stage, 0.67, 0.97)
+      : T.MathUtils.smoothstep(stage, 0.25, 0.67)
+    const dusk = T.MathUtils.smoothstep(stage, 0, l ? 0.65 : 0.34)
     scene.userData.evening.value = night
     flecks.material.opacity = 0.53 - 0.29 * night
-    haze
-      .copy(noon)
-      .lerp(eve, stage * 0.9)
-      .lerp(nightHaze, night)
+    haze.copy(noon).lerp(eve, dusk).lerp(nightHaze, Math.sqrt(night))
+    u.fogDensity.value = scene.fog.density
     scene.fog.color.copy(haze)
     ambient.color.copy(daylight).lerp(blue, night)
-    sun.color.copy(sunlight).lerp(amber, stage).lerp(moonlight, night)
+    ambient.groundColor.copy(reflectedLight).lerp(indigo, night)
+    sun.color.copy(sunlight).lerp(amber, dusk).lerp(moonlight, night)
     // The apparent sun sinks as the light warms. Keep the shadow atlas static.
     u.sun.value.copy(dir)
-    u.sun.value.y -= stage * (l ? 0.433 : 0.46)
+    u.sun.value.y = dir.y * (1 - dusk) + dusk * 0.096
     u.sun.value.normalize()
-    fill.intensity = 0.49 - 0.19 * night
-    u.dusk.value = stage
-    ambient.intensity = 1.16 - 0.18 * stage - 0.43 * night
-    sun.intensity = (l ? 2.89 : 2.98) - 0.37 * stage - 1.75 * night
+    fill.intensity = 0.42 - 0.11 * night
+    u.dusk.value = dusk
+    ambient.intensity = 1.11 - 0.18 * dusk - 0.35 * night
+    sun.intensity = (l ? 3.29 : 3.38) - 0.58 * dusk - 1.67 * night
+    outline?.update()
     flock(t, night)
+  }
+  update.moor = (ships) => {
+    outline = waterline(scene, ships)
+    u.surf.value = outline.tex
   }
   update.skim = (p, yaw, speed, reflect) => {
     u.skim.value.set(
@@ -429,6 +509,7 @@ export function sky(scene, renderer, city, clouds) {
   }
   update.reflect = reflectShips
   update.dispose = () => {
+    outline?.tex.dispose()
     surface.dispose()
     tide.dispose()
   }

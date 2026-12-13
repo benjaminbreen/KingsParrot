@@ -6,6 +6,9 @@ import { createMacaw } from './macaw.js'
 import { makeCity } from './city.js'
 import { songbirds } from './songbirds.js'
 import { sky } from './air.js'
+import { optics } from './optics.js'
+import { nocturne } from './nocturne.js'
+import { filament } from './filament.js'
 import { surfaces } from './geometry.js'
 import { clamp, random } from './cases.js'
 
@@ -27,12 +30,14 @@ export async function engine(canvas, city, f, s, sound) {
   })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
+  const lens = optics(renderer, city)
   textures ??= await surfaces()
   const weather = sky(scene, renderer, city, textures.clouds)
   const mistDensity = scene.fog.density
   const town = makeCity(scene, city, f.sites, textures.maps)
   const rooms = dressRooms(scene, city, f.sites)
   await town.ready
+  weather.moor(town.ships)
   const cages = f.aeries.map(([x, z], i) => ({
     id: 7 + i,
     x,
@@ -55,7 +60,7 @@ export async function engine(canvas, city, f, s, sound) {
   bird.root.traverse((o) => (o.castShadow = false))
   scene.add(bird.root)
   const circlet = crown(bird.root.getObjectByName('Head'))
-  let post, stored
+  let post, stored, paper
   const key = new T.Group(),
     brass = new T.MeshStandardMaterial({ color: 0xffbf29, emissive: 0x662600, metalness: 0.25 })
   for (const [geo, x, y] of [
@@ -141,6 +146,7 @@ export async function engine(canvas, city, f, s, sound) {
   }
   ctx.fill()
   const twinkle = new T.CanvasTexture(drop)
+  let gold
   const sparks = new T.Points(
     featherGeo,
     new T.PointsMaterial({
@@ -222,6 +228,25 @@ export async function engine(canvas, city, f, s, sound) {
   resize()
   const e = {
     keys,
+    light: null,
+    night: false,
+    get hunt() {
+      return paper?.game
+    },
+    get frame() {
+      return paper?.frame
+    },
+    moths(level, play = false) {
+      paper ??= nocturne(scene, city, s.seed)
+      e.night = true
+      if (play) paper.start(level)
+      else paper.preview(level)
+    },
+    wake() {
+      paper?.clear()
+      e.night = false
+      bird.root.scale.setScalar(1)
+    },
     heist(level) {
       return table(renderer, city, s.seed, level, s.rescued.length, sound)
     },
@@ -338,10 +363,12 @@ export async function engine(canvas, city, f, s, sound) {
       }
     },
     setQuality(k) {
+      if (k < 0.85 && quality >= 0.85) lens?.release()
       quality = k
       resize()
     },
     destroy() {
+      paper?.dispose()
       scene.traverse((o) => {
         if (o.material?.map?.userData.unique) o.material.map.dispose()
         if (o.geometry) o.geometry.dispose()
@@ -349,6 +376,7 @@ export async function engine(canvas, city, f, s, sound) {
         o.shadow?.dispose?.()
       })
       twinkle.dispose()
+      lens?.dispose()
       weather.dispose()
       renderer.dispose()
     },
@@ -491,15 +519,16 @@ export async function engine(canvas, city, f, s, sound) {
       bird.root.position.y += where ? -0.018 : 0.065 * sin(time * 4)
       bird.root.rotation.set(where ? 0 : up * 0.023, -yaw, -bank * 0.83, 'YXZ')
       bird.update(time, dt, {
-        flap,
-        bank,
+        flap: e.night ? 0.68 : flap,
+        bank: e.night ? e.hunt?.roll || 0 : bank,
         dive: diving,
         perch: where ? 1 : 0,
         call: Math.min(1, call * 3),
       })
       const survey = e.survey
       bird.root.visible = !survey
-      if (survey) stage = survey.step(dt, keys, camera)
+      if (e.night) paper.step(time, dt, keys, camera, bird.root, rimLight)
+      else if (survey) stage = survey.step(dt, keys, camera)
       else if (e.run) {
         const g = e.run
         const end = clamp((g.d - 253) / 22, 0, 1)
@@ -557,14 +586,15 @@ export async function engine(canvas, city, f, s, sound) {
       }
       let fov = e.run ? 65 + e.run.chain * 0.32 : where ? 46 : 58 + clamp(speed - 16, 0, 18) * 0.65
       if (innerWidth < innerHeight) fov += 14
-      camera.fov = survey ? (innerWidth < innerHeight ? 65 : 46) : approach(camera.fov, fov, 6, dt)
+      if (!e.night)
+        camera.fov = survey ? (innerWidth < innerHeight ? 65 : 46) : approach(camera.fov, fov, 6, dt)
       scene.fog.density = survey ? mistDensity / (1 + survey.d * 0.0088) : mistDensity
       camera.updateProjectionMatrix()
-      mark.visible = !survey && !where && !ring && !e.run
+      mark.visible = !e.night && !survey && !where && !ring && !e.run
       mark.position.set(target.x, target.y + 0.25, target.z)
       mark.scale.setScalar(1.3 + 0.13 * sin(time * 4))
       for (const v of gems) {
-        v.g.visible = !survey && !e.run && !ring && !s.loot.includes(v.i)
+        v.g.visible = !e.night && !survey && !e.run && !ring && !s.loot.includes(v.i)
         v.g.position.y = v.y + sin(time * 2 + v.i) * 0.61
         v.g.rotation.y = time * 1.75 + v.i
       }
@@ -577,14 +607,14 @@ export async function engine(canvas, city, f, s, sound) {
           g.scale.setScalar(i === e.chase ? 1 : 0.48)
         }
       }
-      sparks.visible = flash > 0
+      sparks.visible = !e.night && flash > 0
       sparks.scale.setScalar((0.85 - flash) * 6)
       sparks.material.opacity = flash
-      pulse.visible = blast > 0
+      pulse.visible = !e.night && blast > 0
       pulse.rotation.x = -1.33
       pulse.scale.setScalar(1 + 16 * (1 - blast))
       pulse.material.opacity = blast
-      trails.visible = !survey && !where && (speed > 23 || (!!e.run && speed > 3))
+      trails.visible = !e.night && !survey && !where && (speed > 23 || (!!e.run && speed > 3))
       if (!remembered) {
         for (let i = 0; i < wakes.length; i += 3) pos.toArray(wakes, i)
         remembered = true
@@ -599,19 +629,31 @@ export async function engine(canvas, city, f, s, sound) {
         a.addScaledVector(forward(yaw), -0.52).toArray(wakes, n + 3)
       }
       trailGeo.attributes.position.needsUpdate = true
-      flock.update(time, dt, pos, yaw, s.rescued, !!where || !!e.run || !!survey, bank)
-      weather(
+      if (s.moths?.[2]) {
+        gold ??= filament(scene, twinkle)
+        gold(time, bird.root, speed, !e.night && !survey && !where && !s.hideGold)
+      }
+      flock.update(time, dt, pos, yaw, s.rescued, !!where || !!e.run || !!survey || e.night, bank)
+      if (city === 'lisbon' && !survey) stage *= 0.65
+      if (!survey && city === 'london' && s.heard.length === 3) stage = Math.max(0.69, stage)
+      if (!survey && !where && e.light !== null) stage = e.light
+      weather(time, camera, e.night ? 1 : stage)
+      town.update(
         time,
-        camera,
-        !survey && city === 'london' && s.heard.length === 3 ? Math.max(0.69, stage) : stage,
+        e.night ? camera.position : survey || pos,
+        survey || e.night ? 0 : blast,
+        e.inside ? e.demo : null,
+        where,
       )
-      town.update(time, survey || pos, survey ? 0 : blast, e.inside ? e.demo : null, where)
       rooms.update(time, where, e.inside ? e.demo : null)
       const reflective =
-        !where && quality >= 0.85 && (survey ? survey.z + survey.d * 0.76 > 25 : pos.z > -83)
-      weather.skim(pos, yaw, survey ? 0 : speed, reflective)
+        !where &&
+        quality >= 0.85 &&
+        (e.night || (survey ? survey.z + survey.d * 0.76 > 25 : pos.z > -83))
+      weather.skim(pos, yaw, survey || e.night ? 0 : speed, reflective)
       if (reflective) weather.reflect(camera)
-      renderer.render(scene, camera)
+      const view = quality >= 0.85 && lens ? lens : renderer
+      view.render(scene, camera)
     },
     sparkle() {
       burst(pos)
