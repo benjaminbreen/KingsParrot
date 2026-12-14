@@ -11,6 +11,8 @@ import { nocturne } from './nocturne.js'
 import { filament } from './filament.js'
 import { surfaces } from './geometry.js'
 import { clamp, random } from './cases.js'
+import { frontier } from './frontier.js'
+import { river } from './country.js'
 
 const { sin, cos, atan2, hypot, exp } = Math
 const delta = (a, b) => atan2(sin(b - a), cos(b - a))
@@ -34,10 +36,21 @@ export async function engine(canvas, city, f, s, sound) {
   textures ??= await surfaces()
   const weather = sky(scene, renderer, city, textures.clouds)
   const mistDensity = scene.fog.density
-  const town = makeCity(scene, city, f.sites, textures.maps)
+  const center = new T.Group()
+  center.userData.evening = scene.userData.evening
+  scene.add(center)
+  const town = makeCity(center, city, f.sites, textures.maps)
+  const world = frontier(scene, city, textures.maps)
+  const floorAt = (x, z, y) =>
+    Math.max(Math.abs(x) <= 287 && z >= -251 && z <= 188 ? town.height(x, z, y) : 0, world.height(x, z))
+  const ceilingAt = (x, z, y) => {
+    const h = town.ceiling(x, z, y)
+    return h < 62 ? h : Math.max(86, world.ground(x, z) + 52)
+  }
   const rooms = dressRooms(scene, city, f.sites)
   await town.ready
   weather.moor(town.ships)
+  world.stream({ x: city === 'london' ? -163 : 124, z: 63 }, true)
   const cages = f.aeries.map(([x, z], i) => ({
     id: 7 + i,
     x,
@@ -193,6 +206,8 @@ export async function engine(canvas, city, f, s, sound) {
   const keys = new Set(),
     pos = V(0, 35, 95)
   let yaw = 0,
+    lowRun = 0,
+    mouseRoll = 0,
     camYaw = 0,
     speed = 0,
     bank = 0,
@@ -226,8 +241,28 @@ export async function engine(canvas, city, f, s, sound) {
     camera.updateProjectionMatrix()
   }
   resize()
+  let lastDraw = { calls: 0, triangles: 0 }
   const e = {
     keys,
+    world,
+    cruise: false,
+    place(x, y, z, a) {
+      pos.set(x, y, z)
+      yaw = camYaw = a
+      bank = up = speed = boost = blast = cooldown = 0
+      lowRun = mouseRoll = 0
+      e.stick = e.lift = 0
+      remembered = e.auto = e.cruise = e.drive = false
+      keys.clear()
+    },
+    instruments() {
+      return {
+        floor: floorAt(pos.x, pos.z, pos.y),
+        ...world.stats(pos),
+        ...lastDraw,
+        ...renderer.info.memory,
+      }
+    },
     light: null,
     night: false,
     get hunt() {
@@ -256,6 +291,7 @@ export async function engine(canvas, city, f, s, sound) {
     survey: null,
     steering: null,
     launch() {
+      e.cruise = false
       if (!e.run) stored = { pos: pos.clone(), yaw }
       e.run = windCourse(s.seed, city)
       post ??= flyingPost(scene, town.ships)
@@ -290,6 +326,9 @@ export async function engine(canvas, city, f, s, sound) {
     get speed() {
       return speed
     },
+    get skimming() {
+      return lowRun > 0.5
+    },
     get cooldown() {
       return cooldown
     },
@@ -303,6 +342,7 @@ export async function engine(canvas, city, f, s, sound) {
       return gems.filter((v) => !s.loot.includes(v.i)).map((v) => v.g.position.toArray())
     },
     land(site) {
+      e.cruise = false
       remembered = false
       where = site
       e.inside = false
@@ -313,6 +353,10 @@ export async function engine(canvas, city, f, s, sound) {
       yaw = site.id === 6 ? 2.46 : site.id >= 7 ? 2.11 : -1.27
       camYaw = yaw
       call = 1
+      if (site.outpost) {
+        pos.set(site.x + 1.1, site.y + 1.47, site.z + 1.3)
+        yaw = camYaw = -0.96
+      }
     },
     leave(target) {
       if (where) {
@@ -350,6 +394,7 @@ export async function engine(canvas, city, f, s, sound) {
     },
     turn(dx) {
       yaw += dx * 0.0055
+      mouseRoll = clamp(mouseRoll + dx * 0.018, -1, 1)
       e.auto = false
     },
     cry() {
@@ -368,6 +413,7 @@ export async function engine(canvas, city, f, s, sound) {
       resize()
     },
     destroy() {
+      world.dispose()
       paper?.dispose()
       scene.traverse((o) => {
         if (o.material?.map?.userData.unique) o.material.map.dispose()
@@ -388,7 +434,7 @@ export async function engine(canvas, city, f, s, sound) {
         behind: rel.z > 1 || rel.z < 0,
       }
     },
-    step(dt, playing, target, stage, collect) {
+    step(dt, playing, target, stage, collect, render = true) {
       const k = (...names) => (names.some((n) => keys.has(n)) ? 1 : 0)
       if (innerWidth !== lastW || innerHeight !== lastH) resize()
       time += dt
@@ -398,6 +444,8 @@ export async function engine(canvas, city, f, s, sound) {
         dist = inBox(pos, target)
       let diving = 0,
         flap = 0
+      const observer = e.night ? { x: 0, z: 35 } : e.survey || pos
+      world.stream(observer)
       if (e.run) {
         const g = e.run
         if (playing) {
@@ -428,58 +476,73 @@ export async function engine(canvas, city, f, s, sound) {
         blast = Math.max(0, blast - dt * 1.52)
         let steer = clamp(k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + e.stick, -1, 1)
         let climb = clamp(k('Space') - k('ShiftLeft', 'ShiftRight', 'KeyC') + e.lift, -1, 1)
-        let gas = k('KeyW', 'ArrowUp') || e.drive,
+        let gas = k('KeyW', 'ArrowUp') || e.drive || e.cruise,
           brake = k('KeyS', 'ArrowDown')
-        if (steer || climb || brake) e.auto = false
+        if (brake) {
+          e.cruise = false
+          boost = 0
+        }
+        if (steer || climb || brake || gas) e.auto = false
+        const skim =
+          !e.auto && !ring && gas && !brake && speed > 12 && pos.y - world.ground(pos.x, pos.z) < 5.1
+        if (skim && lowRun < 0.02) sound.event('swoop')
+        lowRun = approach(lowRun, skim ? 1 : 0, skim ? 2.2 : 1.45, dt)
+        if (skim) cooldown = Math.max(0, cooldown - dt)
         let angle = atan2(target.x - pos.x, pos.z - target.z),
           diff = delta(yaw, angle)
         if (e.auto) steer = clamp(diff * 3.6, -1, 1)
         yaw += steer * (e.auto ? 3.8 : 2.1) * dt
         const face = forward(yaw)
-        bank = approach(bank, steer, 5, dt)
+        mouseRoll *= exp(-dt * 7)
+        bank = approach(bank, clamp(steer + mouseRoll, -1, 1), 5, dt)
         const aiming = e.auto && Math.abs(diff) > 0.66
         const fly = e.auto || gas || boost > 0 || climb < 0
         const top = e.auto
           ? aiming
             ? 6
-            : Math.min(ring ? 22 : 24, Math.max(0, (dist - (ring ? 0 : 3)) * 2.6))
+            : Math.min(ring ? 22 : dist > 95 ? 36 : 24, Math.max(0, (dist - (ring ? 0 : 3)) * 2.6))
           : brake
             ? -6
             : fly
-              ? s.rescued.length === 3
-                ? 28
-                : 22
+              ? e.cruise
+                ? 34 + Math.min(5, s.swift || 0)
+                : s.rescued.length === 3
+                  ? 28
+                  : 22
               : 0
         speed = approach(
           speed,
-          top + (boost > 0 && !aiming && !brake ? 14 : 0) + (climb < 0 ? 10 : 0),
+          top +
+            (boost > 0 && !aiming && !brake ? 14 : 0) +
+            (climb < 0 && !brake ? 10 : 0) +
+            (gas && !brake ? lowRun * 11 : 0),
           gas || e.auto ? 3.2 : 5,
           dt,
         )
-        if (e.auto && dist < 4.5 && !ring && Math.abs(pos.y - target.y) < 33) {
+        if (e.auto && dist < 4.5 && !ring && Math.abs(pos.y - target.y) < (target.outpost ? 12 : 33)) {
           e.auto = false
           speed = 0
         }
         const dx = face.x * speed * dt,
           dz = face.z * speed * dt
-        const nx = clamp(pos.x + dx, -168, 168),
-          nz = clamp(pos.z + dz, -137, 132)
+        const nx = pos.x + dx,
+          nz = pos.z + dz
         let vY = climb * 15
         if (e.auto)
           vY =
             clamp(
-              (ring ? target.y : Math.max(target.y + 6, Math.min(29, dist * 0.6 + target.y))) - pos.y,
+              (ring ? target.y : Math.max(target.y + 6, Math.min(48, dist * 0.6 + target.y))) - pos.y,
               -12,
               12,
             ) * 1.65
-        const obstacle = town.height(nx, nz, pos.y) + 1.43
-        const ahead = town.height(nx + face.x * 4, nz + face.z * 4, pos.y) + 2.15
+        const obstacle = floorAt(nx, nz, pos.y) + 1.43
+        const ahead = floorAt(nx + face.x * 4, nz + face.z * 4, pos.y) + 2.15
         if (fly && (!e.auto || dist > 6) && ahead > pos.y && climb >= 0 && obstacle < pos.y + 6)
           vY = Math.max(vY, Math.min(20, (ahead - pos.y) * 3.6))
         if (obstacle > pos.y + 1.6 && (Math.abs(speed) > 1 || e.auto)) {
           vY = Math.max(18, vY)
-          if (town.height(nx, pos.z, pos.y) + 1.42 < pos.y + 1.5) pos.x = nx
-          if (town.height(pos.x, nz, pos.y) + 1.42 < pos.y + 1.5) pos.z = nz
+          if (floorAt(nx, pos.z, pos.y) + 1.42 < pos.y + 1.5) pos.x = nx
+          if (floorAt(pos.x, nz, pos.y) + 1.42 < pos.y + 1.5) pos.z = nz
         } else if (obstacle <= pos.y + 1.6) {
           pos.x = nx
           pos.z = nz
@@ -487,8 +550,8 @@ export async function engine(canvas, city, f, s, sound) {
         up = approach(up, vY, 6, dt)
         pos.y = clamp(
           pos.y + up * dt,
-          town.height(pos.x, pos.z, pos.y) + 1.45,
-          town.ceiling(pos.x, pos.z, pos.y),
+          floorAt(pos.x, pos.z, pos.y) + 1.45,
+          ceilingAt(pos.x, pos.z, pos.y),
         )
         diving = clamp(-up * 0.064, 0, 1)
         flap = clamp(
@@ -545,6 +608,9 @@ export async function engine(canvas, city, f, s, sound) {
           a + (where.prop === 'Globe' ? 6.38 : 5.35),
         )
         camera.lookAt(where.x, where.y + 0.06 + lift * 1.24, a - 0.5)
+      } else if (where?.outpost) {
+        camera.position.set(where.x + 0.75, where.y + 1.92, where.z + 4.85)
+        camera.lookAt(where.x - (innerWidth > 720 ? 0.46 : -0.55), where.y + 1.26, where.z + 0.46)
       } else if (where && where.id >= 7) {
         camera.position.set(where.x + 2.5, where.y + 1.05, where.z + 5.2)
         camera.lookAt(where.x - 1.82, where.y + 0.21, where.z + 0.92)
@@ -559,7 +625,7 @@ export async function engine(canvas, city, f, s, sound) {
         const len = 5.38 + speed * 0.043
         camera.position.copy(pos).addScaledVector(fwd, -len)
         camera.position.y += 2.16 - up * 0.042
-        const floor = town.height(camera.position.x, camera.position.z)
+        const floor = floorAt(camera.position.x, camera.position.z, pos.y)
         if (camera.position.y < floor + 0.8) {
           let h = Math.min(6, floor - camera.position.y + 1)
           camera.position.y += h
@@ -567,7 +633,7 @@ export async function engine(canvas, city, f, s, sound) {
             for (let i = 1; i <= 8; i++) {
               const x = pos.x - (fwd.x * len * i) / 8,
                 z = pos.z - (fwd.z * len * i) / 8
-              if (town.height(x, z) > pos.y + 1) {
+              if (floorAt(x, z, pos.y) > pos.y + 1) {
                 camera.position.set(
                   pos.x - (fwd.x * len * (i - 0.53)) / 8,
                   pos.y + 2.8,
@@ -579,7 +645,7 @@ export async function engine(canvas, city, f, s, sound) {
         }
         camera.position.y = Math.min(
           camera.position.y,
-          town.ceiling(camera.position.x, camera.position.z, pos.y),
+          ceilingAt(camera.position.x, camera.position.z, pos.y),
         )
         camera.lookAt(pos.x + fwd.x * 2.3, pos.y + 0.29 + up * 0.018, pos.z + fwd.z * 2.3)
         camera.rotateZ(-bank * 0.072)
@@ -588,7 +654,7 @@ export async function engine(canvas, city, f, s, sound) {
       if (innerWidth < innerHeight) fov += 14
       if (!e.night)
         camera.fov = survey ? (innerWidth < innerHeight ? 65 : 46) : approach(camera.fov, fov, 6, dt)
-      scene.fog.density = survey ? mistDensity / (1 + survey.d * 0.0088) : mistDensity
+      scene.fog.density = survey ? Math.max(0.00245, mistDensity / (1 + survey.d * 0.0088)) : mistDensity
       camera.updateProjectionMatrix()
       mark.visible = !e.night && !survey && !where && !ring && !e.run
       mark.position.set(target.x, target.y + 0.25, target.z)
@@ -638,22 +704,42 @@ export async function engine(canvas, city, f, s, sound) {
       if (!survey && city === 'london' && s.heard.length === 3) stage = Math.max(0.69, stage)
       if (!survey && !where && e.light !== null) stage = e.light
       weather(time, camera, e.night ? 1 : stage)
-      town.update(
-        time,
-        e.night ? camera.position : survey || pos,
-        survey || e.night ? 0 : blast,
-        e.inside ? e.demo : null,
-        where,
-      )
+      center.visible =
+        hypot(
+          Math.max(0, Math.abs(observer.x) - 280),
+          Math.max(0, observer.z - 186, -244 - observer.z),
+        ) < 530
+      world.update(time, e.night ? camera.position : observer, survey || e.night ? 0 : blast)
+      if (center.visible)
+        town.update(
+          time,
+          e.night ? camera.position : survey || pos,
+          survey || e.night ? 0 : blast,
+          e.inside ? e.demo : null,
+          where,
+        )
       rooms.update(time, where, e.inside ? e.demo : null)
+      const [north, south] = river(city, observer.x)
       const reflective =
+        center.visible &&
+        Math.abs(observer.x) < 540 &&
+        observer.z < south + 164 &&
         !where &&
         quality >= 0.85 &&
-        (e.night || (survey ? survey.z + survey.d * 0.76 > 25 : pos.z > -83))
+        (e.night || (survey ? survey.z + survey.d * 0.76 > 25 : pos.z > north - 130))
       weather.skim(pos, yaw, survey || e.night ? 0 : speed, reflective)
+      if (!render) {
+        camera.updateMatrixWorld()
+        return
+      }
+      const reset = renderer.info.autoReset
+      renderer.info.autoReset = false
+      if (reset) renderer.info.reset()
       if (reflective) weather.reflect(camera)
       const view = quality >= 0.85 && lens ? lens : renderer
       view.render(scene, camera)
+      lastDraw = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }
+      renderer.info.autoReset = reset
     },
     sparkle() {
       burst(pos)

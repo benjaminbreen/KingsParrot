@@ -1,0 +1,11 @@
+{
+  "city": "london",
+  "start": [-66, 32, 55, 3.14159265],
+  "hz": 60,
+  "steps": [
+    { "hold": ["w"], "frames": 240, "shot": "midstream", "minZ": 133 },
+    { "hold": ["w"], "frames": 133, "shot": "landfall", "minZ": 183 },
+    { "press": ["e"], "frames": 15, "shot": "rope-maker", "mode": "guest" },
+    { "press": ["Escape", "t"], "frames": 60, "shot": "home", "mode": "fly" }
+  ]
+}

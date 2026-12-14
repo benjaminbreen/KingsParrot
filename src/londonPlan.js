@@ -1029,6 +1029,14 @@ export const londonPlan = {
       'Thomas Blagrave at the Crown Tavern in Threadneedle Street',
       'https://c17thlondontokens.com/2013/10/12/thomas-blagrave-at-the-crown-tavern-in-threadneedle-street/',
     ],
+    [
+      'Borough and Bankside in 1658, London Borough of Southwark',
+      'https://ideal-homes.gre.ac.uk/southwark/assets/maps/borough/1658.html',
+    ],
+    [
+      'Southwark Council, Borough High Street, pp. 12–15',
+      'https://services.southwark.gov.uk/assets/attach/2125/Borough_High_Street.pdf#page=13',
+    ],
   ],
-  note: 'Look for the two Church Lanes on either side of St Dunstan’s. Both led down to Thames Street. The 1658 map shows the City Pepys knew. We used a survey published after the Great Fire to help trace the turns, keeping the Navy Office on its earlier side of Seething Lane, the east. Distances are compressed. The smaller courts, houses, quays and your belfry are imagined.',
+  note: 'Look for the two Church Lanes on either side of St Dunstan’s. Both led down to Thames Street. The 1658 map shows the City Pepys knew. We used a survey published after the Great Fire to help trace the turns, keeping the Navy Office on its earlier side of Seething Lane, the east. Across the bridge, follow Borough High Street south or turn east along Tooley Street. The main roads follow the 1658 plan. Distances are compressed. The smaller courts, houses, residents, messages and outlying villages are imagined.',
 }

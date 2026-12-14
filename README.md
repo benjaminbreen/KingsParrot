@@ -19,6 +19,17 @@ Listen at three windows. Borrow the voices you hear, trick the keepers, then ste
 
 The in-game field book links to diaries, letters and maps. The conspiracies and dialogue are fictional. **New plot** keeps the historical cast and changes the scheme, courier, clues and escape route. Each city has its own save in your browser.
 
+## Beyond the river
+
+Fly across the Thames to Southwark. Visit the rope maker on Tooley Street wharf, listen to the orange seller at Borough Market or take a message into the fields. The main roads follow a [1658 plan of the borough](https://ideal-homes.gre.ac.uk/southwark/assets/maps/borough/1658.html). The game invents the residents and the countryside beyond both cities.
+
+<p>
+  <img src="docs/wharf.jpg" width="49%" alt="The macaw meets Jane Barlow on the south bank">
+  <img src="docs/fields.jpg" width="49%" alt="Flight over the fields beyond the Tagus">
+</p>
+
+Press **B** for the country post. Choose a destination or fly there yourself. **G** keeps the bird moving, **E** lets you speak to a resident, and **T** brings you back to the case. [How deliveries work](docs/guide.md#the-country-post)
+
 ## Paper moths
 
 Someone has left a letter too close to the candle. The pages have sprouted wings.
@@ -39,6 +50,8 @@ Choose a city and press **Q** to follow the wind to your first window. Press **E
 | WASD or arrows | Fly and turn |
 | Space / Shift | Climb / dive |
 | F | Cry and dash |
+| G / S | Cruise / brake |
+| B / T | Open the country post / return to the city |
 | M / V | Choose a perch on the map / explore the city from above |
 | J / K | Read the field book / review your case |
 | R | Race the blue finch along the river |
@@ -82,12 +95,15 @@ Both hosts use the same static files. The title loads first. The browser fetches
 
 ## Test
 
+For desktop playtesting, run `npm run lab` or open **Flight Lab.html** beside the offline game. Press **1** and hold **W** to test the river crossing. Use **P** to export measurements. The [Flight Lab guide](docs/flight-lab.md) includes the repeatable routes and interactive reports.
+
 ```sh
 npm test
 npm run build
-npx playwright install chromium
+npx playwright install chromium webkit
 npm run test:web
 npm run test:game
+npm run test:flight
 ```
 
 The tests check case solutions, street layouts and challenges. Chromium opens the production build at `/` and `/KingsParrot/`, then a separate replay drives the controls through both mysteries. The [flight guide](docs/guide.md#browser-checks) covers WebKit, touch controls and additional checks.

@@ -41,4 +41,5 @@ const result = html.replace(
 if (!result.includes('kingFiles') || result.includes('url(undefined)')) throw new Error('Missing files')
 fs.mkdirSync('release', { recursive: true })
 fs.writeFileSync('release/The King’s Parrot.html', result)
+fs.copyFileSync('scripts/lab.html', 'release/Flight Lab.html')
 console.log('Offline build', (result.length / 1048576).toFixed(2), 'MiB')

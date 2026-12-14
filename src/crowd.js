@@ -445,7 +445,7 @@ function tailor(role, london, name, fine) {
     const nose = hooke || boyle ? 0.205 : lady || pupil ? 0.163 : pepys ? 0.183 : 0.188
     const arch = hooke ? -0.013 : king ? 0.009 : elder ? -0.008 : 0.001
     const lip = lady ? 0x9c3940 : 0x854031
-    const blush = lady ? 0xeb947c : sailor ? 0xce7049 : 0xe3895e
+    const blush = !name ? skin : lady ? 0xeb947c : sailor ? 0xce7049 : 0xe3895e
     const smile = pepys || creed || pupil || queen ? 0.008 : hooke || elder ? -0.006 : 0.002
     const start = p.length
     form(
@@ -1265,3 +1265,5 @@ export function createCrowd(scene, city, walks = [], cast = [], floor = null) {
   update(0, new T.Vector3(), 0)
   return { update }
 }
+
+export { tailor, streetFigure, rig, shadowDisk }

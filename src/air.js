@@ -216,7 +216,7 @@ export function sky(scene, renderer, city, clouds) {
       void main(){
         vec3 d=normalize(p);
         float h=max(0.,d.y);
-        float elevation=smoothstep(-.029,.158,h);
+        float elevation=smoothstep(-.018,.158,d.y);
         float az=atan(d.z,d.x)*.63661977;
         float drift=time*.00089;
         // The low bank moves as a body. A little wind deforms the higher
@@ -299,6 +299,13 @@ export function sky(scene, renderer, city, clouds) {
           }
           col=mix(col,sky,night);
         }
+        // Narrow misty ridges behind the last streamed hills. Their scale
+        // falls with altitude. Keep the horizon continuous below eye level.
+        float f=az*3.14159265;
+        float ridges=.018*sin(f*7.+.5)+.008*sin(f*21.)+.004*cos(f*52.)+.002*sin(f*111.);
+        float horizon=.042-.0008*cameraPosition.y+ridges*(1.62-london*.66);
+        float hill=(1.-smoothstep(horizon-.003,horizon+.004,d.y))*smoothstep(-.21,-.043,d.y);
+        col=mix(col,fogTint*vec3(.68,.75,.86),.49*hill);
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`,
@@ -469,6 +476,7 @@ export function sky(scene, renderer, city, clouds) {
   const update = (t, camera, stage) => {
     u.time.value = t
     sky.position.copy(camera.position)
+    water.position.set(camera.position.x, -0.5, camera.position.z)
     flecks.position.set(Math.sin(t * 0.3) * 7, Math.cos(t * 0.72) * 1.8, Math.cos(t * 0.24) * 6)
     const night = l
       ? T.MathUtils.smoothstep(stage, 0.67, 0.97)

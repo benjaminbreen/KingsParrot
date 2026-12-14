@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "lab": "vite --open /?lab=london",
+    "test:flight": "npm run build:offline && node scripts/flight.mjs",
+    "test:lab": "npm run test:flight -- --route scripts/flight-route.json && node scripts/iteration.mjs",
     "build": "npm run build:web && npm run build:offline",
     "build:web": "vite build",
     "build:offline": "node scripts/build.mjs",

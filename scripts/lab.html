@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The King’s Parrot · Flight Lab</title>
+<style>
+*{box-sizing:border-box}
+:root{background:#0a1e22;color:#f4e9ca;font:16px/1.55 system-ui;--gold:#efc071}
+body{margin:0 auto;max-width:1120px;padding:4vw}
+header,nav,footer,.bar{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header,.bar{justify-content:space-between}
+header{border-bottom:1px solid #dbad644d;padding-bottom:1.5rem}
+h1{font:normal clamp(42px,6vw,74px)/1.2 Georgia;margin:0}
+h2{font:normal 25px Georgia}
+small,dt,label{font:600 12px system-ui;letter-spacing:.13em;color:var(--gold);text-transform:uppercase}
+a,select,button{padding:10px 16px;border:1px solid #dbad6499;text-decoration:none;color:var(--gold);background:#0c2528;font:600 15px system-ui;cursor:pointer}
+a:hover,button:hover{background:var(--gold);color:#102428}
+p,dd{color:#b8ccc6;max-width:80ch}dd{margin-left:0}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}
+dt,dd{padding:3px 0}
+#file{margin-right:auto;max-width:100%}
+canvas{width:100%;display:block;cursor:crosshair;background:#08191c}
+input{accent-color:var(--gold);color:#c2d2c6}input[type=range]{width:100%}
+output{display:block;min-height:3em;color:#ffe0a5;font:14px/1.75 monospace}
+img{max-width:100%;height:auto;margin:16px 0}
+footer{margin:22px 0;border-top:1px solid #dbad644d;padding:18px 0;font-size:14px}
+main{margin-top:28px}
+</style>
+<header><div><small>The King’s Parrot</small><h1>Flight Lab</h1></div>
+<nav><a href="./The King’s Parrot.html?lab=london">Fly London ↗</a>
+<a href="./The King’s Parrot.html?lab=lisbon">Fly Lisbon ↗</a></nav></header>
+<p>Try the same flight again with a fixed plot and separate, temporary progress. Press <b>1</b> to face the far bank and hold <b>W</b> to cross. Watch the altitude, obstructions and memory counters as you fly.</p>
+<dl><div><dt>1 / 2</dt><dd>Quay / opposite bank</dd></div><div><dt>3 / 4</dt><dd>Mill / distant fields</dd></div><div><dt>I / F3</dt><dd>Toggle instruments</dd></div><div><dt>0 / P</dt><dd>Clear / save trace</dd></div></dl>
+<footer><label for="file">Inspect a flight</label><input id="file" type="file" accept=".json,application/json"><span id="message">Drop a saved trace here.</span></footer>
+<main hidden>
+<div class="bar"><select id="runs" aria-label="Flight"></select><span id="summary"></span></div>
+<p><span style="color:#93eadb">━ Altitude</span>　<span style="color:#d6ab68">━ Ground or roof</span>　<span style="color:#e48973">▰ Stalled</span></p>
+<canvas width="1472" height="280" aria-label="Altitude and obstacles over time"></canvas>
+<input id="slider" type="range" min="0" aria-label="Frame sample"><output></output>
+<img hidden alt="Game screenshot at end of flight segment">
+</main>
+<script>
+const results=/*FLIGHTS*/null
+const $=s=>document.querySelector(s),canvas=$('canvas'),c=canvas.getContext('2d'),w=canvas.width,h=canvas.height
+let logs=[],points=[],scale=1
+const fmt=n=>Number(n||0).toFixed(1)
+function load(data,embedded=false){
+ const rows=Array.isArray(data)?data:[data]
+ if(!rows.length||!rows.every(r=>Array.isArray(r.trace)))throw Error('Choose a Flight Lab JSON file.')
+ logs=rows
+ $('#runs').replaceChildren(...rows.map((r,i)=>new Option((r.city||'')+' · '+(r.name||'Free flight'),i)))
+ $('#message').textContent=embedded?'Test report':'Trace loaded locally'
+ $('main').hidden=false
+ select()
+}
+function select(){
+ const r=logs[$('#runs').value]
+ points=r.trace
+ const summary=r.summary||r
+ $('#summary').textContent=fmt(summary.travel)+' m travelled  ·  '+fmt(summary.worst)+' s longest stall'
+ $('#slider').max=Math.max(0,points.length-1)
+ $('#slider').value=$('#slider').max
+ const img=$('img')
+ img.hidden=true
+ if(logs===results&&/^[a-z0-9-]+$/.test(r.name)){img.src=r.city+'-'+r.name+'.jpg';img.hidden=false}
+ scale=h/Math.max(40,...points.map(p=>p.y+4))
+ draw()
+}
+function draw(){
+ const i=+$('#slider').value,s=points[i],dx=w/Math.max(1,points.length-1)
+ c.clearRect(0,0,w,h)
+ if(!s){$('output').textContent='No movement recorded.';return}
+ c.fillStyle='#a0402e'
+ points.forEach((p,j)=>{if(p.stuck>.25)c.fillRect(j*dx,0,Math.max(dx,2),h)})
+ for(const [field,color] of [['floor','#d6ab68'],['y','#93eadb']]){
+   c.beginPath();c.strokeStyle=color;c.lineWidth=3
+   points.forEach((p,j)=>c.lineTo(j*dx,h-2-p[field]*scale));c.stroke()
+ }
+ c.fillStyle='#faf5df';c.fillRect(i*dx-1,0,2,h)
+ $('output').textContent='Frame '+s.frame+'  ·  x '+fmt(s.x)+'   y '+fmt(s.y)+'   z '+fmt(s.z)+'  ·  '+fmt(s.speed)+' m/s  ·  '+s.mode+'  ·  '+(s.keys?.join(' ')||'—')+'  ·  '+s.tiles+' tiles  ·  '+(s.rendered===false?'physics only':s.geometries+' geometries  ·  '+s.calls+' draws')
+}
+$('#slider').oninput=draw
+$('#runs').onchange=select
+canvas.onpointermove=e=>{$('#slider').value=Math.round((points.length-1)*e.offsetX/canvas.clientWidth);draw()}
+async function openFile(file){try{load(JSON.parse(await file.text()))}catch(e){$('#message').textContent=e.message}}
+$('#file').onchange=e=>openFile(e.target.files[0])
+document.ondragover=e=>e.preventDefault()
+document.ondrop=e=>{e.preventDefault();openFile(e.dataTransfer.files[0])}
+if(results)load(results,true)
+</script>
+</html>

@@ -2104,3 +2104,196 @@ body[data-view='hunt'] #page {
     gap: 4px;
   }
 }
+
+/* The regional chart and spoken post */
+.outside {
+  display: block;
+  background: #102928db;
+  border-block: 1px solid #d6ae67b8;
+  color: #ffe8af;
+  font:
+    600 13px Archivo,
+    sans-serif;
+  padding: 6px 12px;
+  margin-top: 10px;
+  pointer-events: auto;
+}
+.outside kbd {
+  padding: 0;
+  margin: 0 6px 0 0;
+  border: none;
+  background: none;
+  color: var(--gold);
+}
+.outside:hover {
+  background: #824224;
+}
+body[data-view='region'] #shade {
+  background: #071611a6;
+}
+.regional.ledger {
+  width: min(1190px, 96vw);
+  padding: clamp(16px, 2vw, 32px);
+}
+.routes {
+  display: grid;
+  grid-template-columns: 1.65fr 1fr;
+  gap: 1.6em;
+  align-items: center;
+}
+#county {
+  display: block;
+  width: 100%;
+  cursor: crosshair;
+}
+.routes p {
+  margin: 0.7em 0 0;
+  font-size: clamp(14px, 1.06vw, 18px);
+  line-height: 1.43;
+}
+.destinations {
+  display: grid;
+}
+.destinations button {
+  display: grid;
+  grid-template-columns: 35px 1fr auto;
+  align-items: center;
+  text-align: left;
+  gap: 9px;
+  line-height: 1.2;
+  border-bottom: 1px solid #4d3d222d;
+  padding: clamp(5px, 0.8vw, 14px) 3px;
+  font:
+    600 clamp(14px, 1.2vw, 19px) Caslon,
+    serif;
+}
+.destinations i {
+  background: #183b39;
+  color: var(--cream);
+  border-radius: 50%;
+  width: 29px;
+  height: 29px;
+  display: grid;
+  place-items: center;
+  font:
+    600 15px Archivo,
+    sans-serif;
+}
+.destinations small,
+.destinations em {
+  display: block;
+  font:
+    500 clamp(10px, 0.9vw, 14px) Archivo,
+    sans-serif;
+  color: #625031;
+}
+.destinations em {
+  font-variant-numeric: tabular-nums;
+}
+.destinations button:hover,
+.destinations button:focus-visible {
+  background: #a7732c24;
+}
+.destinations .special i {
+  background: var(--red);
+}
+.regional footer {
+  justify-content: space-between;
+  margin-top: 0.65em;
+  flex-wrap: wrap;
+}
+.phrase {
+  display: block;
+  padding: 10px 0;
+  border-bottom: 1px solid #ffe0a256;
+  color: #ffdda1;
+  font-size: 19px;
+  width: 100%;
+  text-align: left;
+}
+.phrase:hover {
+  color: white;
+  background: #ffda8526;
+}
+.phrase kbd {
+  margin: 0 10px 0 0;
+}
+@media (max-width: 740px) and (orientation: portrait) {
+  .routes {
+    grid-template-columns: 1fr;
+    gap: 0.4em;
+  }
+  .destinations {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 8px;
+  }
+  .destinations button {
+    display: flex;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .destinations i {
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+    flex: none;
+  }
+  .destinations em {
+    display: none;
+  }
+  .outside {
+    margin-top: 5px;
+    font-size: 12px;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .regional.ledger {
+    padding: 13px 20px;
+  }
+  .regional header {
+    margin: 0;
+  }
+  .destinations button {
+    padding: 3px 1px;
+    font-size: 13px;
+  }
+  .destinations i {
+    height: 21px;
+    width: 21px;
+    font-size: 12px;
+  }
+  .routes {
+    gap: 10px;
+    grid-template-columns: 1fr 1fr;
+  }
+  .routes p {
+    font-size: 12px;
+  }
+  #county {
+    max-width: 45vw;
+    max-height: 58vh;
+    object-fit: fill;
+  }
+  .outside {
+    font-size: 11px;
+    padding: 4px 7px;
+    margin-top: 4px;
+  }
+}
+#speed .skim {
+  font:
+    600 12px Archivo,
+    sans-serif;
+  color: #a7f5ff;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+@media (max-width: 1080px) {
+  #keys {
+    font-size: 11px;
+    gap: 5px;
+  }
+  #keys kbd {
+    padding: 3px 4px;
+  }
+}

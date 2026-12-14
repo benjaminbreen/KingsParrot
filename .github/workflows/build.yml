@@ -32,6 +32,7 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run test:web
+      - run: node scripts/flight.mjs --chromium --crossing
       - run: npm run test:game
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:

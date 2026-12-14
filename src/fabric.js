@@ -565,7 +565,7 @@ export function houses(scene, city, maps, plan, lights) {
   for (const b of plan.lots) {
     const row = b.outer ? 2 : b.z > 6 ? 1 : 0
     place(sections[row], b, atlas, city, lights)
-    if (!b.outer) index.add(b)
+    index.add(b)
   }
   for (const [i, m] of sections.entries()) {
     const group = m.build(scene, maps)

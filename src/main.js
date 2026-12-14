@@ -1,6 +1,9 @@
+import { drawCountry, district, range, letter, routes } from './dispatches.js'
+import { outside } from './country.js'
+import { boroughRoads } from './boroughPlan.js'
 import { drawThread, mountPlate } from './thread.js'
 import { leaves } from './specimen.js'
-import { newSurvey, controlSurvey, locationName } from './survey.js'
+import { newSurvey, controlSurvey } from './survey.js'
 import { front } from './front.js'
 import { caseFile, chronicles, clamp, evidence, fresh, goal, winCount } from './cases.js'
 import { cameo } from './cameos.js'
@@ -8,6 +11,7 @@ import { Sound } from './sound.js'
 import { icon, flourish } from './icons.js'
 import { chart } from './chart.js'
 import { trinkets } from './trinkets.js'
+import { labCity, installLab, manual } from './lab.js'
 
 const $ = (id) => document.getElementById(id),
   ui = $('page'),
@@ -16,6 +20,7 @@ const titleCase = (c) => c.charAt(0).toUpperCase() + c.slice(1)
 const key = (c) => 'kings-parrot.1.' + c
 
 const get = (k) => {
+  if (labCity) return null
   try {
     return JSON.parse(localStorage.getItem(key(k)))
   } catch {
@@ -23,6 +28,7 @@ const get = (k) => {
   }
 }
 function put(k, v) {
+  if (labCity) return
   try {
     localStorage.setItem(key(k), JSON.stringify(v))
   } catch {
@@ -61,7 +67,7 @@ let history = [],
   listenIndex = -1
 const save = () => put(s.city, s)
 const data = () => chronicles[s.city]
-const seed = () => (crypto.getRandomValues(new Uint32Array(1))[0] % 900000) + 100000
+const seed = () => (labCity ? 721385 : (crypto.getRandomValues(new Uint32Array(1))[0] % 900000) + 100000)
 const button = (action, label, cls = '', attrs = '') =>
   '<button type="button" data-do="' +
   action +
@@ -153,6 +159,7 @@ function stack(fn) {
   history.push(fn)
 }
 function back() {
+  if (mode === 'guest') return takeWing()
   if (mode === 'map' && e.survey) return survey()
   if (mode === 'ending' && s?.pending) return
   if (history.length) return history.pop()()
@@ -212,6 +219,9 @@ async function start(city, reset = false) {
   const id = ++token
   history = []
   here = -1
+  course = guest = offer = null
+  stamp = 0
+  autoLocal = false
   elapsed = duration = practice = 0
   low = false
   streak = 0
@@ -261,6 +271,15 @@ async function start(city, reset = false) {
     e = world
     e.setQuality(quality)
     e.spawn(f.sites[focus], s.from != null ? f.sites[s.from] : null)
+    if (
+      !s.pending &&
+      Array.isArray(s.journey) &&
+      s.journey.length === 4 &&
+      s.journey.every(Number.isFinite)
+    ) {
+      e.place(...s.journey)
+      course = s.postbag?.to || null
+    }
     save()
     fly()
     if (s.pending) {
@@ -270,8 +289,8 @@ async function start(city, reset = false) {
       spoils()
     }
     last = performance.now()
-    requestAnimationFrame((t) => tick(t, id))
-    if (!s.heard.length)
+    if (!manual) requestAnimationFrame((t) => tick(t, id))
+    if (!s.heard.length && !s.journey && !labCity)
       note(
         city === 'lisbon'
           ? 'The king is about to see a priest make paper fly.'
@@ -289,6 +308,225 @@ async function start(city, reset = false) {
     )
   }
 }
+// A field post uses its own destination. Choosing a witness on the city
+// chart never overwrites an unfinished errand or the state of the case.
+let chartStops = [],
+  course = null,
+  guest = null,
+  offer = null,
+  stamp = 0,
+  autoLocal = false
+function region() {
+  if (active()) return
+  e.survey = null
+  chartStops = routes(s.city, e.pos, e.world.destinations(e.pos, 5), s.postbag, course)
+  const rows = chartStops
+    .map((p, i) =>
+      button(
+        'visit-' + i,
+        '<i>' +
+          (i + 1) +
+          '</i><span>' +
+          p.name +
+          '<small>' +
+          p.person +
+          ' · ' +
+          p.trade +
+          '</small></span><em>' +
+          range(e.pos, p) +
+          '</em>',
+        p.key === s.postbag?.to.key ? 'special' : '',
+      ),
+    )
+    .join('')
+  show(
+    'region',
+    panel(
+      'The country post &nbsp;·&nbsp; ' + (s.delivered || 0) + ' delivered',
+      '<div class="routes"><div><canvas width="926" height="730" id="county" aria-label="Regional chart. Choose a destination from the list or the numbered stops."></canvas><p>' +
+        (s.postbag
+          ? 'Repeat “' + s.postbag.words[s.postbag.correct] + '” to ' + s.postbag.to.person + '.'
+          : 'Choose a stop to follow the wind there. Perch with <b>E</b> to take a message. The countryside and its people are invented.') +
+        '</p></div><div class="destinations">' +
+        rows +
+        '</div></div><footer>' +
+        button('recall', 'Return to ' + titleCase(s.city) + ' · T', 'plain') +
+        button('citychart', 'City chart', 'plain') +
+        button('sail', e.cruise ? 'Stop cruising' : 'Cruise · G', 'plain') +
+        button('back', 'Resume', 'plain') +
+        '</footer>',
+      'regional ledger',
+    ),
+  )
+  const canvas = $('county')
+  const markers = drawCountry(canvas, s.city, e.pos, e.yaw, chartStops, course, s.postbag, boroughRoads)
+  canvas.onclick = (ev) => {
+    const b = canvas.getBoundingClientRect()
+    const a = markers.find(
+      (m) =>
+        Math.hypot(
+          m.x - ((ev.clientX - b.left) * canvas.width) / b.width,
+          m.y - ((ev.clientY - b.top) * canvas.height) / b.height,
+        ) < 25,
+    )
+    if (a) visit(a.i)
+  }
+}
+function visit(i) {
+  if (!chartStops[i]) return
+  course = chartStops[i]
+  autoLocal = false
+  e.cruise = false
+  e.auto = true
+  e.aim(course)
+  fly()
+}
+function setSail() {
+  e.auto = false
+  e.cruise = !e.cruise
+  if (mode !== 'fly') fly()
+  if (!e.cruise) note('Hovering', 1100)
+}
+function recall() {
+  if (active()) return
+  course = guest = null
+  autoLocal = false
+  e.survey = null
+  focus = goal(s, f)
+  e.place(s.city === 'london' ? -163 : 124, 38, s.city === 'london' ? 65 : 61, 0)
+  e.spawn(target())
+  delete s.journey
+  fly()
+  save()
+  note('Back in ' + titleCase(s.city) + (s.postbag ? ' · B to resume the delivery' : ''), 2200)
+}
+function keepPosition() {
+  if (!e || !s || mode !== 'fly' || active()) return
+  if (outside(s.city, e.pos.x, e.pos.z)) s.journey = [e.pos.x, e.pos.y, e.pos.z, e.yaw]
+  else delete s.journey
+  save()
+}
+function callOn(v) {
+  guest = v
+  offer = s.postbag ? null : letter(s.city, v, e.world.destinations(v, 4), s.delivered || 0, s.seed)
+  e.land(guest)
+  s.journey = [v.x, v.y + 10, v.z + 4, e.yaw]
+  sound.event('land')
+  save()
+  chat()
+}
+function chat(miss = false) {
+  const v = guest,
+    msg = s.postbag
+  let body = '<blockquote>' + v.line + '</blockquote>'
+  if (msg?.to.key === v.key) {
+    body =
+      '<p>' +
+      (miss
+        ? 'That sign is new to me. Give me the name once more.'
+        : 'What sign did they tell you to look for in ' + msg.from + '?') +
+      '</p>' +
+      msg.words
+        .map((word, i) => button('repeatword-' + i, chip(i + 1) + ' ' + word, 'phrase'))
+        .join('') +
+      (miss ? '<p class="aside">You remember “' + msg.words[msg.correct] + '”.</p>' : '')
+  } else if (offer) {
+    body +=
+      '<p>' +
+      offer.ask +
+      ' Take the words <strong>“' +
+      offer.words[offer.correct] +
+      '”</strong> to ' +
+      offer.to.person +
+      ' in ' +
+      offer.to.name +
+      '.</p>' +
+      btn('carry', 'Carry the message · ' + range(v, offer.to))
+  } else if (msg) body += '<p class="aside">' + msg.to.person + ' is waiting at ' + msg.to.name + '.</p>'
+  show(
+    'guest',
+    left(
+      tag(v.name + ' &nbsp;·&nbsp; ' + v.trade) +
+        '<h2>' +
+        v.person +
+        '</h2>' +
+        body +
+        '<footer>' +
+        button('takewing', 'Take flight', 'plain') +
+        '</footer>',
+    ),
+  )
+}
+function repeatWord(i) {
+  const msg = s.postbag
+  if (!msg || msg.to.key !== guest?.key) return
+  if (msg.correct !== i) {
+    msg.missed = true
+    sound.event('miss')
+    chat(true)
+    return
+  }
+  const swift = msg.seconds <= msg.par && !msg.missed
+  s.delivered = (s.delivered || 0) + 1
+  s.swift = (s.swift || 0) + (swift ? 1 : 0)
+  delete s.postbag
+  save()
+  sound.event('clue')
+  show(
+    'guest',
+    left(
+      tag(guest.name + ' &nbsp;·&nbsp; ' + Math.ceil(msg.seconds) + ' s') +
+        '<h2>' +
+        (swift ? 'By express' : 'Word delivered') +
+        '</h2><blockquote>' +
+        msg.reply +
+        '</blockquote>' +
+        '<p>Messages delivered · ' +
+        s.delivered +
+        ' &nbsp; Express · ' +
+        s.swift +
+        '</p>' +
+        (swift && s.swift <= 5 ? '<p class="aside">You gained a little speed in cruise.</p>' : '') +
+        btn('another', 'Ask for another message') +
+        '<footer>' +
+        button('takewing', 'Take flight', 'plain') +
+        '</footer>',
+    ),
+  )
+}
+function takeWing(carry = false) {
+  if (carry && offer) s.postbag = offer
+  course = s.postbag?.to || null
+  autoLocal = false
+  guest = offer = null
+  e.leave(course || { x: e.pos.x, z: e.pos.z + 24 })
+  fly()
+  keepPosition()
+  if (carry) note('Deliver in ' + s.postbag.par + ' s for express · G to cruise · Q for a guide', 4000)
+}
+function updateRegion(now) {
+  const { x, z } = e.pos
+  const away = outside(s.city, x, z)
+  const stop = e.world.nearest(e.pos, 67)
+  if (!e.auto && (!course || autoLocal)) {
+    const local = away ? stop || e.world.nearest(e.pos, 178) : null
+    if ((course?.key || null) !== (local?.key || null)) {
+      course = local
+      autoLocal = !!local
+      document.querySelector('.objective h3').textContent = jobName()
+    }
+  }
+  if (now > stamp) {
+    stamp = now + 3600
+    if (away || s.journey || s.postbag) keepPosition()
+  }
+  const n = $('routeLink')
+  const name = away ? 'Country post' : s.city === 'london' ? 'Southwark & beyond' : 'Beyond the Tagus'
+  if (n && n.textContent !== name) n.textContent = name
+  return district(s.city, e.pos, stop)
+}
+window.addEventListener('pagehide', keepPosition)
+
 function active() {
   return e.chase >= 0
 }
@@ -297,9 +535,12 @@ function target() {
     let [x, y, z] = f.route[e.chase]
     return { x, y, z }
   }
+  if (course) return course
   return focus < 7 ? f.sites[focus] : e.cages[focus - 7]
 }
 function jobName() {
+  if (course && !active())
+    return (s.postbag?.to.key === course.key ? 'Deliver to ' : 'Meet ') + course.person
   return focus >= 7 && !active()
     ? 'Free the ' + target().name.toLowerCase()
     : active()
@@ -333,7 +574,18 @@ function fly() {
       tag(titleCase(s.city) + ' &nbsp;·&nbsp; ' + data().date.split(', ')[1]) +
       '<h3>' +
       jobName() +
-      '</h3><div id="track"></div></div><nav>' +
+      '</h3><div id="track"></div>' +
+      (!active()
+        ? button(
+            'region',
+            chip('B') +
+              ' <span id="routeLink">' +
+              (s.city === 'london' ? 'Southwark & beyond' : 'Beyond the Tagus') +
+              '</span> ↗',
+            'outside',
+          )
+        : '') +
+      '</div><nav>' +
       (!active()
         ? button(
             'cabinet',
@@ -363,6 +615,7 @@ function fly() {
       hint('Shift', 'Dive') +
       hint('F', 'Cry & dash') +
       hint('Q', 'Follow wind') +
+      (!active() ? hint('G', 'Cruise') : '') +
       '</div>' +
       controls,
   )
@@ -379,7 +632,9 @@ function nearest() {
       site = a
     }
   }
-  return site
+  if (site || active()) return site
+  const host = e.world.nearest(p)
+  return host && p.y - host.y < 45 ? host : null
 }
 function updateHUD(time) {
   const p = e.pos,
@@ -406,7 +661,7 @@ function updateHUD(time) {
   nextTick = time + 80
   if (!race && time >= nextPlace) {
     const district = $('districtName')
-    const name = locationName(s.city, p.x, p.z)
+    const name = updateRegion(time)
     if (name !== district.textContent) {
       district.textContent = name
       nextPlace = time + 740
@@ -427,7 +682,7 @@ function updateHUD(time) {
             : '↑'
     : ''
   const label = race ? 'Ring ' + (e.chase + 1) : t.name
-  field.hidden = near?.id === focus
+  field.hidden = course ? near?.key === course.key : near?.id === focus
   field.querySelector('span').textContent = (direction ? direction + ' ' : '') + label
   field.querySelector('small').textContent = Math.round(dist) + ' m'
   field.querySelector('i').hidden = outside || race
@@ -437,19 +692,25 @@ function updateHUD(time) {
     Math.max(0, Math.round(e.speed * 3.6)) +
     '</strong> km/h &nbsp; · &nbsp; ' +
     Math.floor(p.y) +
-    ' m <i style="--chg:' +
+    ' m ' +
+    (e.skimming && !race ? '<strong class="skim">Skim</strong>' : '') +
+    '<i style="--chg:' +
     Math.round(100 - (100 * e.cooldown) / e.charge) +
     '%"></i>'
   const msg = $('flightMessage')
   const act = near
-    ? button('land-' + near.id, chip('E') + ' Perch at ' + near.name, 'landing')
+    ? near.outpost
+      ? button('greet', chip('E') + ' Talk to ' + near.person, 'landing')
+      : button('land-' + near.id, chip('E') + ' Perch at ' + near.name, 'landing')
     : e.auto
       ? button('guide', chip('Q') + ' Steer freely', 'glide')
-      : race
-        ? '<b>' +
-          (t.y > p.y + 5 ? 'Climb to the ring' : t.y < p.y - 5 ? 'Dive to the ring' : 'Keep level') +
-          '</b>'
-        : ''
+      : e.cruise
+        ? button('sail', chip('G') + ' Cruising · S to brake', 'glide')
+        : race
+          ? '<b>' +
+            (t.y > p.y + 5 ? 'Climb to the ring' : t.y < p.y - 5 ? 'Dive to the ring' : 'Keep level') +
+            '</b>'
+          : ''
   if (msg.dataset.html !== act) {
     msg.dataset.html = act
     msg.innerHTML = act
@@ -462,17 +723,21 @@ function updateHUD(time) {
       ' &nbsp; · &nbsp; ' +
       Math.ceil(Math.max(0, duration - elapsed)) +
       ' s</b>'
-    : s.heard.length +
-      ' / 3 voices &nbsp; · &nbsp; ' +
-      s.clues.length +
-      ' / 3 clues &nbsp; · &nbsp; ' +
-      s.loot.length +
-      ' / 8 finds' +
-      (s.rescued.length ? ' &nbsp; · &nbsp; ' + s.rescued.length + ' / 3 birds' : '')
+    : course
+      ? s.postbag?.to.key === course.key
+        ? Math.ceil(s.postbag.seconds) + ' s · Express in ' + s.postbag.par + ' s'
+        : course.trade + ' · ' + (s.delivered || 0) + ' delivered'
+      : s.heard.length +
+        ' / 3 voices &nbsp; · &nbsp; ' +
+        s.clues.length +
+        ' / 3 clues &nbsp; · &nbsp; ' +
+        s.loot.length +
+        ' / 8 finds' +
+        (s.rescued.length ? ' &nbsp; · &nbsp; ' + s.rescued.length + ' / 3 birds' : '')
 }
-function tick(now, id) {
+function tick(now, id, render = true) {
   if (!e || token !== id) return
-  requestAnimationFrame((t) => tick(t, id))
+  if (!manual) requestAnimationFrame((t) => tick(t, id))
   if (document.hidden) {
     last = now
     return
@@ -480,6 +745,7 @@ function tick(now, id) {
   if (
     ![
       'fly',
+      'guest',
       'story',
       'lock',
       'heist',
@@ -505,13 +771,16 @@ function tick(now, id) {
     mode !== 'river' &&
     mode !== 'heist' &&
     mode !== 'fly' &&
-    now - last < 32
+    now - last < 32 &&
+    !manual
   )
     return
-  const dt = clamp((now - last) * 0.001, 0.001, 0.067)
+  const ms = now - last
+  const dt = clamp(ms * 0.001, 0.001, 0.067)
   last = now
   if (mode === 'fly') {
     s.time += dt
+    if (s.postbag && !active()) s.postbag.seconds += dt
     if (e.speed > 2) firstMove += dt
     if (firstMove > 11) $('keys').classList.add('faint')
     if (active()) {
@@ -563,10 +832,12 @@ function tick(now, id) {
           ' / 8 &nbsp; · &nbsp; J for the field book',
       )
     },
+    render,
   )
+  lab?.capture(dt, render, ms)
   if (mode === 'survey') {
     const view = e.survey
-    const name = view.name || locationName(s.city, view.x, view.z)
+    const name = view.name || district(s.city, view, e.world.nearest(view, 67))
     if ($('district').textContent !== name) $('district').textContent = name
   }
   if (mode === 'hunt') catching(now)
@@ -903,6 +1174,7 @@ function steerRiver(ev) {
   box.my = ev.clientY
 }
 function guide() {
+  e.cruise = false
   e.auto = !e.auto
   if (e.auto) {
     e.aim(target())
@@ -919,6 +1191,9 @@ function depart() {
 }
 function land(i) {
   if (active() || mode !== 'fly' || nearest()?.id !== i) return
+  course = null
+  autoLocal = false
+  delete s.journey
   here = i
   focus = i
   e.land(target())
@@ -1601,6 +1876,9 @@ function help() {
           ['E', 'Perch near a window'],
           ['F', 'Cry and dash'],
           ['Q', 'Follow the wind'],
+          ['G', 'Cruise without holding W'],
+          ['B', 'Open the country post'],
+          ['T', 'Return to the city'],
           ['R', 'Race the blue finch'],
           ['N', 'Catch paper moths by moonlight'],
           ['L', 'Change the light in free flight'],
@@ -1731,7 +2009,11 @@ function loot() {
 }
 function survey() {
   if (active()) return
-  if (!e.survey) e.survey = newSurvey(s.city, 0)
+  if (!e.survey) {
+    const p = e.pos
+    const origin = outside(s.city, p.x, p.z) ? { x: p.x, z: p.z, yaw: e.yaw } : null
+    e.survey = newSurvey(s.city, e.light ?? 0, origin, e.world.ground)
+  }
   const v = e.survey
   v.pointers.clear()
   show(
@@ -1770,7 +2052,9 @@ function survey() {
   controlSurvey(v, $('look'))
   last = performance.now()
 }
-function map() {
+function map(cityOnly = false) {
+  if (!cityOnly && !active() && !e.survey && (course || outside(s.city, e.pos.x, e.pos.z)))
+    return region()
   show(
     'map',
     panel(
@@ -1778,7 +2062,10 @@ function map() {
       '<canvas width="1280" height="850" id="plan" aria-label="Map of the playable city"></canvas><footer><span>' +
         (active() ? 'Follow the rings' : 'Select a perch') +
         ' &nbsp; · &nbsp; ◆ Finds &nbsp; · &nbsp; ♪ Birds</span>' +
-        (!active() ? button('survey', icon('survey') + ' Bird’s-eye view', 'plain') : '') +
+        (!active()
+          ? button('region', 'Country post', 'plain') +
+            button('survey', icon('survey') + ' Bird’s-eye view', 'plain')
+          : '') +
         button('source-13', 'About the plan', 'plain') +
         button('back', 'Resume', 'plain') +
         '</footer>',
@@ -1807,6 +2094,8 @@ function map() {
     })
     if (a) {
       e.survey = null
+      course = null
+      autoLocal = false
       focus = a.id
       e.auto = false
       e.aim(target())
@@ -1816,6 +2105,7 @@ function map() {
   }
 }
 function pause() {
+  keepPosition()
   if (!s || !e) return
   history = []
   show(
@@ -1869,6 +2159,29 @@ function routine(a) {
     i = Number(s1)
   if (cmd !== 'audio') sound.event('click')
   switch (cmd) {
+    case 'region':
+      return region()
+    case 'citychart':
+      return map(true)
+    case 'recall':
+      return recall()
+    case 'visit':
+      return visit(i)
+    case 'sail':
+      return setSail()
+    case 'greet': {
+      const v = nearest()
+      if (mode === 'fly' && v?.outpost) return callOn(v)
+      return
+    }
+    case 'another':
+      return callOn(guest)
+    case 'takewing':
+      return takeWing()
+    case 'carry':
+      return takeWing(true)
+    case 'repeatword':
+      return repeatWord(i)
     case 'papers':
       stack(currentView())
       return papers()
@@ -2129,6 +2442,12 @@ window.addEventListener('keydown', (ev) => {
     else back()
     return
   }
+  if (mode === 'region') {
+    if (k === 'KeyB' || k === 'KeyM') return back()
+    if (k === 'KeyT') return recall()
+    if (/^Digit[1-8]$/.test(k)) return visit(+k.at(-1) - 1)
+  }
+  if (mode === 'guest' && /^Digit[123]$/.test(k) && s.postbag) return repeatWord(+k.at(-1) - 1)
   if (mode === 'title') {
     if (k === 'Digit1' || k === 'Enter') start('lisbon')
     if (k === 'Digit2') start('london')
@@ -2136,6 +2455,13 @@ window.addEventListener('keydown', (ev) => {
   }
   if (mode === 'fly') {
     e.keys.add(k)
+    if (k === 'KeyS' || k === 'ArrowDown') e.cruise = false
+    if (!active()) {
+      if (k === 'KeyG') return setSail()
+      if (k === 'KeyB') return region()
+      if (k === 'KeyT') return recall()
+      if (k === 'KeyE' && nearest()?.outpost) return callOn(nearest())
+    }
     if (k === 'KeyV' && !active()) return survey()
     if (k === 'KeyK' && !active()) return routine('papers')
     if (k === 'KeyN' && !active()) return collection()
@@ -2150,6 +2476,7 @@ window.addEventListener('keydown', (ev) => {
     return
   }
   if ((mode === 'papers' || mode === 'study') && k === 'KeyK') return back()
+  if (mode === 'map' && k === 'KeyB' && !active()) return region()
   if ((mode === 'map' && k === 'KeyM') || (mode === 'book' && k === 'KeyJ')) return back()
   if (mode === 'cage' && /^Digit[123]/.test(k)) return repeat(Number(k.slice(-1)) - 1)
   if (mode === 'lock' && s.heard.length === 3 && k.startsWith('Arrow')) {
@@ -2200,7 +2527,8 @@ window.addEventListener('pointerdown', (ev) => {
     $('stick').setPointerCapture(stick.id)
     move(ev)
   } else if (!btn) {
-    drag = { x: ev.clientX, id: ev.pointerId }
+    drag = { x: ev.clientX, y: ev.clientY, id: ev.pointerId, mouse: ev.pointerType === 'mouse' }
+    ev.target.setPointerCapture(ev.pointerId)
     e.drive = true
   }
 })
@@ -2211,6 +2539,10 @@ function move(ev) {
   if (mode !== 'fly') return
   if (drag && ev.pointerId === drag.id) {
     e.turn(ev.clientX - drag.x)
+    if (drag.mouse) {
+      const rise = (drag.y - ev.clientY) / Math.min(124, innerHeight * 0.17)
+      e.lift = clamp(Math.sign(rise) * Math.max(0, Math.abs(rise) - 0.08), -1, 1)
+    }
     drag.x = ev.clientX
   }
   if (stick && stick.id === ev.pointerId) {
@@ -2232,6 +2564,7 @@ for (const evName of ['pointerup', 'pointercancel'])
     if (ev.pointerId === riverPointer) riverPointer = null
     if (ev.pointerId === deskPointer) deskPointer = null
     if (ev.pointerId === drag?.id) {
+      if (drag.mouse) e.lift = 0
       drag = null
       e.drive = false
     }
@@ -2264,3 +2597,17 @@ document.addEventListener('visibilitychange', () => {
 sound.mute(mute)
 window.speechSynthesis?.getVoices()
 menu()
+const lab =
+  labCity &&
+  installLab(
+    () => ({
+      engine: e,
+      mode,
+      seed: s?.seed,
+      near: e && nearest()?.name,
+      objective: e && target()?.name,
+      delivered: s?.delivered || 0,
+    }),
+    (ms, draw) => tick(last + ms, token, draw),
+  )
+if (labCity) start(labCity)

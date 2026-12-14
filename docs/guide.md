@@ -20,6 +20,9 @@ Pick a city. The gold label points to the first window. Fly near it and press **
 | Space | Climb during flight or bark during a theft |
 | Shift or C | Dive and accelerate |
 | F | Cry, scatter passersby and dash |
+| G | Cruise until you tap G again or brake |
+| B | Open the regional chart and country post |
+| T | Return to the city in free flight |
 | E | Perch or advance a conversation |
 | Q | Follow the wind to the selected perch or through the escape course. Steer to take over. |
 | V | Explore the city from above |
@@ -32,9 +35,19 @@ Pick a city. The gold label points to the first window. Fly near it and press **
 | H | Hide the flight display for a picture |
 | Esc | Pause or go back |
 
-Drag horizontally to turn while flying. On a touch screen use the left stick, the rise and dive buttons and the gold label. A landscape screen gives the widest view.
+Hold the mouse button to fly. Drag horizontally to turn or up and down to climb and dive. On a touch screen use the left stick, the rise and dive buttons and the gold label. A landscape screen gives the widest view.
 
 Steal three voices. At each guarded door, match a speaker and a command to the two parts of the hint. Use the arrows next to the words or the keyboard’s up and down arrows for the speaker and left and right for the command. Make the call to lure the keeper away.
+
+## The country post
+
+Press **B** in free flight. The chart lists up to eight destinations. Pick one with the mouse or its number key to follow the wind. Steer to take over. **G** lets you cruise without holding W. Skim just above the river or fields to gain speed and recharge your dash faster. **V** gives an aerial view of the surrounding countryside.
+
+**E** lets you talk at a trading post. Accept a message and remember the sign. Fly to the named recipient, perch and repeat it with **1**, **2** or **3**. An incorrect answer gives you a hint. Each of the first five correct, on-time express deliveries adds one metre per second to your cruising speed. Ordinary deliveries count too. The chart reminds you of the sign while you carry it.
+
+**T** brings you back to the city. The message stays in your care until you deliver it. Progress and your location outside the city save periodically. The clock counts free flight. Reading the chart and talking to a resident pause it.
+
+Southwark’s five main routes follow the [1658 Borough and Bankside map](https://ideal-homes.gre.ac.uk/southwark/assets/maps/borough/1658.html). Compare [Borough High Street’s history](https://services.southwark.gov.uk/assets/attach/2125/Borough_High_Street.pdf#page=13) with the fork south of the market. Houses and gardens are compressed. The six residents and their errands are fictional. Outside the core districts, the game generates the terrain, farms and villages around your flight path. Returning to the same coordinates recreates the same settlement and people.
 
 ## Paper moths
 
@@ -97,6 +110,12 @@ The lighting pass uses half-resolution depth samples for soft shadows under eave
 
 ### Performance check
 
+The country post build streams 128-metre tiles. It builds the ground farther out than the detailed scenery and removes the oldest distant tiles. Village residents and pedestrians share a pool of up to 32 figures. Farmland uses local shadow textures. Buildings, trees and stalls have simplified collision, so small props can still intersect the camera. The countryside has no fixed flight boundary. Very large coordinates eventually lose rendering precision.
+
+The first desktop check of the expanded world on the development Mac measured 17 ms median WebKit frame intervals on the original four routes at 1280 × 800. The 90th percentile was 17–18 ms. This is a short sample. Use [Flight Lab](flight-lab.md) to measure a longer trip on your device.
+
+### Earlier comparison
+
 We compared the original public version (`e382e82`) and the Paper Moths build in consecutive WebKit runs on the same Mac. Each view used the same seed and camera path, a 1280 × 800 viewport and 36 frames after warmup. Both versions measured a 33 ms median on all four paths in this comparison. Earlier runs on the same machine measured 17 ms for both. Frame pacing varies with the device and conditions. These short samples exclude startup and shader compilation.
 
 | Camera path | Original 90th percentile | Paper Moths 90th percentile | Original triangles | Paper Moths triangles |
@@ -106,7 +125,7 @@ We compared the original public version (`e382e82`) and the Paper Moths build in
 | London waterfront | 34 ms | 34 ms | 455,931 | 454,771 |
 | London roofs | 34 ms | 34 ms | 290,702 | 289,542 |
 
-The single-file game is about 6.4 MiB. The new moths, music, feathers and sky effects add no downloads during play.
+The current single-file game is about 6.5 MiB. The scenery, moths, music, feathers and sky effects add no downloads during offline play.
 
 ## Project files
 

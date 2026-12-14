@@ -23,10 +23,15 @@ const plates = {
 }
 const ease = (a, b, rate) => a + (b - a) * rate
 const angle = (a, b) => Math.atan2(sin(b - a), cos(b - a))
-export function newSurvey(city, stage) {
-  const list = plates[city]
+export function newSurvey(city, stage, anchor = null, ground = (x, z) => terrain(city, x, z)) {
+  const list = anchor
+    ? [
+        ['Above your perch', anchor.x, anchor.z, ground(anchor.x, anchor.z) + 5, 96, 0.74, -anchor.yaw],
+        ...plates[city],
+      ]
+    : plates[city]
   const pointers = new Map()
-  const view = { index: 0, stage, light: stage, list, city, pointers }
+  const view = { index: 0, stage, light: stage, list, city, pointers, ground }
   let point
   function select(i) {
     view.index = (i + list.length) % list.length
@@ -34,7 +39,7 @@ export function newSurvey(city, stage) {
     point = { name, x, z, y, d, pitch, yaw }
     view.goal = point
     view.name = name
-    if (view.x === undefined) Object.assign(view, point)
+    if (view.x === undefined || hypot(view.x - x, view.z - z) > 390) Object.assign(view, point)
   }
   select(0)
   view.select = select
@@ -47,9 +52,9 @@ export function newSurvey(city, stage) {
       dz = k('ArrowDown', 'KeyS') - k('ArrowUp', 'KeyW')
     const pace = dt * point.d * 0.57
     if (dx || dz) {
-      point.x = clamp(point.x + (dx * cos(point.yaw) + dz * sin(point.yaw)) * pace, -168, 168)
-      point.z = clamp(point.z + (dz * cos(point.yaw) - dx * sin(point.yaw)) * pace, -134, 110)
-      point.y = terrain(city, point.x, point.z) + 7
+      point.x = point.x + (dx * cos(point.yaw) + dz * sin(point.yaw)) * pace
+      point.z = point.z + (dz * cos(point.yaw) - dx * sin(point.yaw)) * pace
+      point.y = ground(point.x, point.z) + 7
       view.name = ''
     }
     if (k('Minus', 'NumpadSubtract')) view.zoom(1 + dt)
@@ -61,7 +66,7 @@ export function newSurvey(city, stage) {
     const ext = view.d * cos(view.pitch)
     const x = view.x + sin(view.yaw) * ext,
       z = view.z + cos(view.yaw) * ext
-    camera.position.set(x, max(terrain(city, x, z) + 28, view.y + view.d * sin(view.pitch)), z)
+    camera.position.set(x, max(ground(x, z) + 28, view.y + view.d * sin(view.pitch)), z)
     camera.lookAt(view.x, view.y, view.z)
     return view.stage
   }
@@ -89,9 +94,9 @@ export function controlSurvey(view, el) {
     const g = view.goal
     if (e.shiftKey || e.buttons === 2) {
       const h = 0.0012 * g.d
-      g.x = clamp(g.x - h * (dx * cos(g.yaw) + dy * sin(g.yaw)), -168, 168)
-      g.z = clamp(g.z - h * (dy * cos(g.yaw) - dx * sin(g.yaw)), -134, 110)
-      g.y = terrain(view.city, g.x, g.z) + 7
+      g.x = g.x - h * (dx * cos(g.yaw) + dy * sin(g.yaw))
+      g.z = g.z - h * (dy * cos(g.yaw) - dx * sin(g.yaw))
+      g.y = view.ground(g.x, g.z) + 7
       view.name = ''
     } else {
       g.yaw -= dx * 0.005
@@ -114,7 +119,7 @@ export function locationName(city, x, z) {
   if (city === 'lisbon' && x >= 87 && x <= 165 && z < -122) return 'Castelo de São Jorge'
   if (city === 'lisbon' && x > -30 && x < -11 && z > 1 && z < 50) return 'Paço da Ribeira'
   for (const [name, poly] of plan.squares) if (contains(poly, x, z)) return name
-  if (city === 'london' && abs(x + 135) < 8 && z > 33) return 'London Bridge'
+  if (city === 'london' && abs(x + 135) < 8 && z > 33 && z <= 185) return 'London Bridge'
   if (z > shore(city, x)) return city === 'london' ? 'Thames' : 'Rio Tejo'
   let near = Infinity,
     name = ''
